@@ -63,14 +63,13 @@ class EhFragment : BasePreferenceFragment() {
         Settings.displayName?.let { account?.summary = it }
         if (!EhTagDatabase.isTranslatable(requireActivity())) {
             if (!Settings.showTagTranslations) {
-                preferenceScreen.removePreference(showTagTranslations)
+                showTagTranslations.isVisible = false
             }
-            preferenceScreen.removePreference(tagTranslationsSource!!)
+            tagTranslationsSource!!.isVisible = false
         }
         if (!EhCookieStore.hasSignedIn()) {
             Settings.SIGN_IN_REQUIRED.forEach {
-                val preference = findPreference<Preference>(it)
-                preferenceScreen.removePreference(preference!!)
+                findPreference<Preference>(it)?.isVisible = false
             }
         }
         updateListPreference(Settings.listMode)

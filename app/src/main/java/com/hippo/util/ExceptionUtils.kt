@@ -15,8 +15,9 @@
  */
 package com.hippo.util
 
+import android.content.Context
 import android.util.Log
-import com.hippo.ehviewer.GetText.getString
+import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.exception.CloudflareBypassException
 import com.hippo.ehviewer.client.exception.EhException
@@ -29,7 +30,7 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 object ExceptionUtils {
-    fun getReadableString(e: Throwable?): String {
+    fun getReadableString(e: Throwable?, context: Context = EhApplication.application): String {
         e?.let { Log.e("ExceptionUtils", "Error", it) }
 
         if (e?.cause is CloudflareBypassException) {
@@ -38,33 +39,33 @@ object ExceptionUtils {
 
         return when (e) {
             is MalformedURLException -> {
-                getString(R.string.error_invalid_url)
+                context.getString(R.string.error_invalid_url)
             }
             is SocketTimeoutException -> {
-                getString(R.string.error_timeout)
+                context.getString(R.string.error_timeout)
             }
             is UnknownHostException -> {
-                getString(R.string.error_unknown_host)
+                context.getString(R.string.error_unknown_host)
             }
             is StatusCodeException -> {
                 val sb = StringBuilder()
-                sb.append(getString(R.string.error_bad_status_code, e.responseCode))
+                sb.append(context.getString(R.string.error_bad_status_code, e.responseCode))
                 if (e.isIdentifiedResponseCode) {
                     sb.append(", ").append(e.message)
                 }
                 sb.toString()
             }
             is ProtocolException if e.message!!.startsWith("Too many follow-up requests:") -> {
-                getString(R.string.error_redirection)
+                context.getString(R.string.error_redirection)
             }
             is ProtocolException, is SocketException, is SSLException -> {
-                getString(R.string.error_socket)
+                context.getString(R.string.error_socket)
             }
             is EhException -> {
                 e.message!!
             }
             else -> {
-                getString(R.string.error_unknown)
+                context.getString(R.string.error_unknown)
             }
         }
     }

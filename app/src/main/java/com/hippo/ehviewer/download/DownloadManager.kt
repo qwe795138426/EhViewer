@@ -18,17 +18,14 @@ package com.hippo.ehviewer.download
 import android.util.Log
 import android.util.SparseLongArray
 import androidx.collection.LongSparseArray
-import androidx.collection.keyIterator
 import androidx.core.util.size
+import com.hippo.ehviewer.DatabaseBackup
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.dao.DownloadInfo
 import com.hippo.ehviewer.dao.DownloadLabel
-import com.hippo.ehviewer.spider.SpiderDen
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.OnSpiderListener
-import com.hippo.ehviewer.spider.readFromUniFile
-import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.image.Image
 import com.hippo.yorozuya.ConcurrentPool
 import com.hippo.yorozuya.MathUtils
@@ -36,8 +33,6 @@ import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.LongList
 import java.util.LinkedList
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 
 object DownloadManager : OnSpiderListener {
     // All download info list
@@ -279,11 +274,11 @@ object DownloadManager : OnSpiderListener {
             ensureDownload()
 
             // Add it to history
-            EhDB.putHistoryInfo(info)
+            EhDB.history.save(info)
         }
     }
 
-    fun startRangeDownload(gidList: LongList) {
+    fun startRangeDownload(gidList: LongList, skipFinished: Boolean = false) {
         var update = false
         for (i in 0 until gidList.size) {
             val gid = gidList[i]
@@ -292,7 +287,7 @@ object DownloadManager : OnSpiderListener {
                 Log.d(TAG, "Can't get download info with gid: $gid")
                 continue
             }
-            if (info.state == DownloadInfo.STATE_NONE || info.state == DownloadInfo.STATE_FAILED || info.state == DownloadInfo.STATE_FINISH) {
+            if (info.state == DownloadInfo.STATE_NONE || info.state == DownloadInfo.STATE_FAILED || (!skipFinished && info.state == DownloadInfo.STATE_FINISH)) {
                 update = true
                 // Set state DownloadInfo.STATE_WAIT
                 info.state = DownloadInfo.STATE_WAIT
@@ -336,12 +331,12 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    fun addDownload(downloadInfoList: List<DownloadInfo>, notify: Boolean = true) {
+    fun addDownload(downloadInfoList: List<DownloadInfo>, notify: Boolean = true) =
+        addDownloads(downloadInfoList, notify, persist = true)
+
+    private fun addDownloads(downloadInfoList: List<DownloadInfo>, notify: Boolean, persist: Boolean) {
         for (info in downloadInfoList) {
-            if (containDownloadInfo(info.gid)) {
-                // Contain
-                return
-            }
+            if (containDownloadInfo(info.gid)) continue
 
             // Ensure download state
             if (DownloadInfo.STATE_WAIT == info.state ||
@@ -369,8 +364,7 @@ object DownloadManager : OnSpiderListener {
             mAllInfoList.add(info)
             mAllInfoMap.put(info.gid, info)
 
-            // Save to
-            EhDB.putDownloadInfo(info)
+            if (persist) EhDB.putDownloadInfo(info)
         }
 
         // Sort all download list
@@ -384,14 +378,18 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    fun addDownloadLabel(downloadLabelList: List<DownloadLabel>) {
-        for (label in downloadLabelList) {
+    internal fun onImported(imported: DatabaseBackup.Imported) {
+        for (label in imported.labels) {
             val labelString = label.label
             if (!containLabel(labelString)) {
                 mMap[labelString] = LinkedList()
-                mLabelList.add(EhDB.addDownloadLabel(label))
+                mLabelList.add(label)
             }
         }
+        for ((gid, dirname) in imported.directories) {
+            if (dirname != null) mAllDownloadDirname[gid] = dirname
+        }
+        addDownloads(imported.downloads, notify = false, persist = false)
     }
 
     fun addDownload(galleryInfo: GalleryInfo, label: String?) {
@@ -548,58 +546,53 @@ object DownloadManager : OnSpiderListener {
     }
 
     fun moveDownload(fromPosition: Int, toPosition: Int) {
-        if (fromPosition > toPosition) {
-            val time = mAllInfoList[toPosition].time
-            for (i in toPosition until fromPosition) {
-                val aTime = mAllInfoList[i].time
-                val bTime = mAllInfoList[i + 1].time
-                mAllInfoList[i].time = if (aTime == bTime) bTime + 1 else bTime
+        if (fromPosition == toPosition || fromPosition !in mAllInfoList.indices || toPosition !in mAllInfoList.indices) return
+        // Move the requested identity, then give each position its original time slot.
+        // Rotating times in only one direction moves the wrong row on downward drags.
+        val start = minOf(fromPosition, toPosition)
+        val end = maxOf(fromPosition, toPosition)
+        val times = mAllInfoList.subList(start, end + 1).map { it.time }
+        val moved = mAllInfoList.removeAt(fromPosition)
+        mAllInfoList.add(toPosition, moved)
+
+        // Equal timestamps need a strict order for the next database load. Extend
+        // past the moved range only while a collision propagates into the next row.
+        val changed = ArrayList<DownloadInfo>()
+        val iterator = mAllInfoList.listIterator(start)
+        var previous = if (start == 0) Long.MAX_VALUE else mAllInfoList[start - 1].time
+        while (iterator.hasNext()) {
+            val index = iterator.nextIndex()
+            val info = iterator.next()
+            val slot = times.getOrNull(index - start) ?: info.time
+            if (index > end && slot < previous) break
+            val time = if (slot >= previous && previous != Long.MIN_VALUE) previous - 1 else slot
+            if (info.time != time) {
+                info.time = time
+                changed.add(info)
             }
-            mAllInfoList[fromPosition].time = time
-            EhDB.updateDownloadInfo(mAllInfoList.slice(toPosition..fromPosition))
-        } else {
-            val time = mAllInfoList[fromPosition].time
-            for (i in fromPosition until toPosition) {
-                val aTime = mAllInfoList[i].time
-                val bTime = mAllInfoList[i + 1].time
-                mAllInfoList[i].time = if (aTime == bTime) bTime - 1 else bTime
-            }
-            mAllInfoList[toPosition].time = time
-            EhDB.updateDownloadInfo(mAllInfoList.slice(fromPosition..toPosition))
+            previous = time
         }
-        val label = mAllInfoList[fromPosition].label
-        mAllInfoList.sortByDateDescending()
-        val list = getInfoListForLabel(label)!!
-        list.sortByDateDescending()
+        EhDB.updateDownloadInfo(changed)
+        getInfoListForLabel(moved.label)?.sortByDateDescending()
     }
 
     fun moveDownload(label: String?, fromPosition: Int, toPosition: Int) {
         val list = getInfoListForLabel(label)
         list?.let {
+            if (fromPosition !in it.indices || toPosition !in it.indices) return
+            // A pin in a single group can change the global time order.
+            mAllInfoList.sortByDateDescending()
             val absFromPosition = mAllInfoList.indexOf(it[fromPosition])
             val absToPosition = mAllInfoList.indexOf(it[toPosition])
             moveDownload(absFromPosition, absToPosition)
         }
     }
 
-    suspend fun resetAllReadingProgress() = coroutineScope {
-        mAllInfoMap.keyIterator().forEach { gid ->
-            launch {
-                runCatching {
-                    resetReadingProgress(gid)
-                }.onFailure {
-                    Log.e(TAG, "Can't write SpiderInfo", it)
-                }
-            }
-        }
-    }
-
-    private fun resetReadingProgress(gid: Long) {
-        val downloadDir = SpiderDen.getGalleryDownloadDir(gid) ?: return
-        val file = downloadDir.findFile(SpiderQueen.SPIDER_INFO_FILENAME) ?: return
-        val spiderInfo = readFromUniFile(file) ?: return
-        spiderInfo.startPage = 0
-        spiderInfo.saveToUniFile(file)
+    fun resetAllReadingProgress() {
+        val gids = mAllInfoList.map { it.gid }
+        // Order the local marks at confirmation, independent of slow or missing download files.
+        EhDB.history.reset(gids)
+        gids.forEach(SpiderQueen::resetStartPage)
     }
 
     // Update in DB

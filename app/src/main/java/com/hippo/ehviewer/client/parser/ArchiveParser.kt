@@ -19,6 +19,7 @@ import android.util.Log
 import com.hippo.ehviewer.client.exception.InsufficientFundsException
 import com.hippo.ehviewer.client.exception.NoHAtHClientException
 import org.jsoup.Jsoup
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object ArchiveParser {
     private val PATTERN_CURRENT_FUNDS =
@@ -69,9 +70,9 @@ object ArchiveParser {
         } else if (body.contains(ERROR_INSUFFICIENT_FUNDS)) {
             throw InsufficientFundsException()
         }
-        return Jsoup.parse(body).selectFirst("#continue>a[href]")
-            ?.let { it.attr("href") + "?start=1" }
-        // TODO: Check more errors
+        val link = Jsoup.parse(body).selectFirst("#continue>a[href]") ?: return null
+        val url = link.attr("href").toHttpUrlOrNull() ?: throw IllegalArgumentException("Invalid archive URL")
+        return url.newBuilder().setQueryParameter("start", "1").build().toString()
     }
 
     class Archive(

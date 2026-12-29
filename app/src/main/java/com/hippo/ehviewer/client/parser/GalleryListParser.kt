@@ -39,9 +39,9 @@ object GalleryListParser {
     private val PATTERN_FAVORITE_SLOT =
         Pattern.compile("background-color:rgba\\((\\d+),(\\d+),(\\d+),")
     private val PATTERN_PAGES = Pattern.compile("(\\d+) page")
-    private val PATTERN_NEXT_PAGE = Pattern.compile("p=(\\d+)")
-    private val PATTERN_PREV = Pattern.compile("prev=(\\d+(-\\d+)?)")
-    private val PATTERN_NEXT = Pattern.compile("next=(\\d+(-\\d+)?)")
+    private val PATTERN_NEXT_PAGE = Pattern.compile("[?&]p=(\\d+)(?:&|#|$)")
+    private val PATTERN_PREV = Pattern.compile("[?&]prev=(\\d+(?:-\\d+)?)(?:&|#|$)")
+    private val PATTERN_NEXT = Pattern.compile("[?&]next=(\\d+(?:-\\d+)?)(?:&|#|$)")
     private val FAVORITE_SLOT_RGB = arrayOf(
         Triple("0", "0", "0"),
         Triple("240", "0", "0"),
@@ -272,26 +272,18 @@ object GalleryListParser {
 
     fun parse(d: Document, body: String): Result {
         val result = Result()
-        try {
-            val prev = d.getElementById("uprev")
-            val next = d.getElementById("unext")
-            assert(prev != null)
-            assert(next != null)
-            val matcherPrev = PATTERN_PREV.matcher(prev!!.attr("href"))
-            val matcherNext = PATTERN_NEXT.matcher(next!!.attr("href"))
-            if (matcherPrev.find()) result.prev = matcherPrev.group(1)
-            if (matcherNext.find()) result.next = matcherNext.group(1)
-        } catch (e: Throwable) {
-            ExceptionUtils.throwIfFatal(e)
-            result.noWatchedTags = body.contains("<p>You do not have any watched tags")
-            if (body.contains("No hits found</p>")) {
-                val warn = d.getElementsByClass("searchwarn").text()
-                if (warn.isEmpty()) {
-                    return result
-                } else {
-                    throw EhException(warn)
-                }
-            }
+        fun cursor(id: String, pattern: Pattern): String? {
+            val href = d.getElementById(id)?.attr("href") ?: return null
+            val matcher = pattern.matcher(href.substringBefore('#'))
+            return if (matcher.find()) matcher.group(1) else null
+        }
+        result.prev = cursor("uprev", PATTERN_PREV)
+        result.next = cursor("unext", PATTERN_NEXT)
+        result.noWatchedTags = body.contains("<p>You do not have any watched tags")
+        if (body.contains("No hits found</p>") || result.noWatchedTags) {
+            val warn = d.getElementsByClass("searchwarn").text()
+            if (warn.isNotEmpty()) throw EhException(warn)
+            return result
         }
         try { // For toplists
             val ptt = d.getElementsByClass("ptt").first()

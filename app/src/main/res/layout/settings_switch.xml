@@ -1,0 +1,14 @@
+<com.google.android.material.materialswitch.MaterialSwitch
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.Material3.CompoundButton.MaterialSwitch"
+    android:id="@id/switchWidget"
+    app:showText="false"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:clickable="false"
+    android:focusable="false"
+    android:background="@null"
+    app:thumbTint="@color/reader_thumb"
+    app:trackTint="@color/reader_track"
+    app:trackDecorationTint="@color/reader_outline" />

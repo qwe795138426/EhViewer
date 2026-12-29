@@ -17,14 +17,20 @@ package com.hippo.ehviewer.ui.scene
 
 import android.view.View
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.hippo.ehviewer.R
+import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.widget.SimpleRatingView
 import com.hippo.widget.LoadImageView
 
 internal class GalleryHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    val mark: TextView = itemView.findViewById(R.id.reading_mark)
+    val readingProgress: ProgressBar = itemView.findViewById(R.id.gallery_reading_progress)
+    var markGid: Long? = null
+    var favouriteInfo: GalleryInfo? = null
     val thumb: LoadImageView = itemView.findViewById(R.id.thumb)
     val title: TextView = itemView.findViewById(R.id.title)
     val uploader: TextView? = itemView.findViewById(R.id.uploader)

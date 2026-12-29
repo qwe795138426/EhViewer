@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer.ui.scene
 
-import android.graphics.Paint
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -25,7 +24,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.TextView.OnEditorActionListener
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -54,9 +53,9 @@ class SignInScene :
     private var mPassword: EditText? = null
     private var mRegister: View? = null
     private var mSignIn: View? = null
-    private var mSignInViaWebView: TextView? = null
-    private var mSignInViaCookies: TextView? = null
-    private var mSkipSigningIn: TextView? = null
+    private var mSignInViaWebView: View? = null
+    private var mSignInViaCookies: View? = null
+    private var mSkipSigningIn: View? = null
     private var mSignInJob: Job? = null
 
     override fun needShowLeftDrawer(): Boolean = false
@@ -75,18 +74,9 @@ class SignInScene :
         mPassword = mPasswordLayout!!.editText!!
         mRegister = ViewUtils.`$$`(loginForm, R.id.register)
         mSignIn = ViewUtils.`$$`(loginForm, R.id.sign_in)
-        mSignInViaWebView = ViewUtils.`$$`(loginForm, R.id.sign_in_via_webview) as TextView
-        mSignInViaCookies = ViewUtils.`$$`(loginForm, R.id.sign_in_via_cookies) as TextView
-        mSkipSigningIn = ViewUtils.`$$`(loginForm, R.id.tourist_mode) as TextView
-        mSignInViaWebView!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
-        mSignInViaCookies!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
-        mSkipSigningIn!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
+        mSignInViaWebView = ViewUtils.`$$`(loginForm, R.id.sign_in_via_webview)
+        mSignInViaCookies = ViewUtils.`$$`(loginForm, R.id.sign_in_via_cookies)
+        mSkipSigningIn = ViewUtils.`$$`(loginForm, R.id.tourist_mode)
         mPassword!!.setOnEditorActionListener(this)
         mRegister!!.setOnClickListener(this)
         mSignIn!!.setOnClickListener(this)
@@ -182,12 +172,14 @@ class SignInScene :
         val password = mPassword!!.text.toString()
         if (username.isEmpty()) {
             mUsernameLayout!!.error = getString(R.string.error_username_cannot_empty)
+            mUsername!!.requestFocus()
             return
         } else {
             mUsernameLayout!!.error = null
         }
         if (password.isEmpty()) {
             mPasswordLayout!!.error = getString(R.string.error_password_cannot_empty)
+            mPassword!!.requestFocus()
             return
         } else {
             mPasswordLayout!!.error = null
@@ -263,7 +255,7 @@ class SignInScene :
     }
 
     private fun showResultErrorDialog(e: Throwable) {
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.sign_in_failed)
             .setMessage("${ExceptionUtils.getReadableString(e)}\n\n${getString(R.string.sign_in_failed_tip)}")
             .setPositiveButton(R.string.get_it, null)

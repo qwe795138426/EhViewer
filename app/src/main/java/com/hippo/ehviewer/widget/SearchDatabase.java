@@ -19,13 +19,10 @@ package com.hippo.ehviewer.widget;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
-import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.text.TextUtils;
-import android.util.Log;
 
-import com.hippo.util.SqlUtils;
 
 import java.util.LinkedList;
 import java.util.List;
@@ -33,7 +30,6 @@ import java.util.List;
 public final class SearchDatabase {
     public static final String COLUMN_QUERY = "query";
     public static final String COLUMN_DATE = "date";
-    private static final String TAG = SearchDatabase.class.getSimpleName();
     private static final String DATABASE_NAME = "search_database.db";
     private static final String TABLE_SUGGESTIONS = "suggestions";
 
@@ -43,8 +39,11 @@ public final class SearchDatabase {
 
     @SuppressWarnings("resource")
     private SearchDatabase(Context context) {
-        DatabaseHelper databaseHelper = new DatabaseHelper(context);
-        mDatabase = databaseHelper.getWritableDatabase();
+        this(new DatabaseHelper(context).getWritableDatabase());
+    }
+
+    SearchDatabase(SQLiteDatabase database) {
+        mDatabase = database;
     }
 
     public static SearchDatabase getInstance(Context context) {
@@ -58,45 +57,35 @@ public final class SearchDatabase {
         List<String> queryList = new LinkedList<>();
         limit = Math.max(0, limit);
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("SELECT * FROM ").append(TABLE_SUGGESTIONS);
+        String filter = null;
+        String[] args = null;
         if (!TextUtils.isEmpty(prefix)) {
-            sb.append(" WHERE ").append(COLUMN_QUERY).append(" LIKE '")
-                    .append(SqlUtils.sqlEscapeString(prefix)).append("%'");
+            // Search syntax often includes literal underscores, percent signs and quotes.
+            String escaped = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            filter = "query LIKE ? ESCAPE '!' AND query <> ?";
+            args = new String[]{escaped + "%", prefix};
         }
-        sb.append(" ORDER BY ").append(COLUMN_DATE).append(" DESC")
-                .append(" LIMIT ").append(limit);
-
-        try {
-            Cursor cursor = mDatabase.rawQuery(sb.toString(), null);
-            int queryIndex = cursor.getColumnIndex(COLUMN_QUERY);
-            if (cursor.moveToFirst()) {
-                while (!cursor.isAfterLast()) {
-                    String suggestion = cursor.getString(queryIndex);
-                    if (!prefix.equals(suggestion)) {
-                        queryList.add(suggestion);
-                    }
-                    cursor.moveToNext();
-                }
-            }
-            cursor.close();
-            return queryList.toArray(new String[0]);
-        } catch (SQLException e) {
-            return new String[0];
+        try (Cursor cursor = mDatabase.query(TABLE_SUGGESTIONS, new String[]{COLUMN_QUERY},
+                filter, args, null, null, "date DESC, _id DESC", Integer.toString(limit))) {
+            while (cursor.moveToNext()) queryList.add(cursor.getString(0));
         }
+        return queryList.toArray(new String[0]);
     }
 
     public void addQuery(final String query) {
-        if (!TextUtils.isEmpty(query)) {
-            // Delete old first
+        if (TextUtils.isEmpty(query)) return;
+        mDatabase.beginTransaction();
+        try {
             deleteQuery(query);
-            // Add it to database
             ContentValues values = new ContentValues();
             values.put(COLUMN_QUERY, query);
             values.put(COLUMN_DATE, System.currentTimeMillis());
-            mDatabase.insert(TABLE_SUGGESTIONS, null, values);
-            // Remove history if more than max
-            truncateHistory(MAX_HISTORY);
+            mDatabase.insertOrThrow(TABLE_SUGGESTIONS, null, values);
+            mDatabase.delete(TABLE_SUGGESTIONS, "_id IN (SELECT _id FROM suggestions " +
+                    "ORDER BY date DESC, _id DESC LIMIT -1 OFFSET " + MAX_HISTORY + ")", null);
+            mDatabase.setTransactionSuccessful();
+        } finally {
+            mDatabase.endTransaction();
         }
     }
 
@@ -105,32 +94,7 @@ public final class SearchDatabase {
     }
 
     public void clearQuery() {
-        truncateHistory(0);
-    }
-
-    /**
-     * Reduces the length of the history table, to prevent it from growing too large.
-     *
-     * @param maxEntries Max entries to leave in the table. 0 means remove all entries.
-     */
-    private void truncateHistory(int maxEntries) {
-        if (maxEntries < 0) {
-            throw new IllegalArgumentException();
-        }
-
-        try {
-            // null means "delete all".  otherwise "delete but leave n newest"
-            String selection = null;
-            if (maxEntries > 0) {
-                selection = "_id IN " +
-                        "(SELECT _id FROM " + TABLE_SUGGESTIONS +
-                        " ORDER BY " + COLUMN_DATE + " DESC" +
-                        " LIMIT -1 OFFSET " + maxEntries + ")";
-            }
-            mDatabase.delete(TABLE_SUGGESTIONS, selection, null);
-        } catch (RuntimeException e) {
-            Log.e(TAG, "truncateHistory", e);
-        }
+        mDatabase.delete(TABLE_SUGGESTIONS, null, null);
     }
 
     /**
@@ -138,7 +102,7 @@ public final class SearchDatabase {
      * as a mode flags field, and configures the database columns depending on the mode bits
      * (features) requested by the extending class.
      */
-    private static class DatabaseHelper extends SQLiteOpenHelper {
+    static class DatabaseHelper extends SQLiteOpenHelper {
         public DatabaseHelper(Context context) {
             super(context, DATABASE_NAME, null, 1);
         }

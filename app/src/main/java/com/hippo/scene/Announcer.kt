@@ -22,6 +22,7 @@ class Announcer(var clazz: Class<*>) {
     var tranHelper: TransitionHelper? = null
     var requestFrom: SceneFragment? = null
     var requestCode = 0
+    var reuseTop = true
 
     fun setArgs(args: Bundle?): Announcer {
         this.args = args

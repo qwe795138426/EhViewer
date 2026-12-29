@@ -22,7 +22,7 @@ import android.util.AttributeSet;
 import androidx.appcompat.widget.AppCompatTextView;
 
 public class ObservedTextView extends AppCompatTextView {
-    private OnWindowAttachListener mOnWindowAttachListener;
+    private final java.util.ArrayList<OnWindowAttachListener> listeners = new java.util.ArrayList<>();
 
     public ObservedTextView(Context context) {
         super(context);
@@ -40,8 +40,8 @@ public class ObservedTextView extends AppCompatTextView {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
 
-        if (mOnWindowAttachListener != null) {
-            mOnWindowAttachListener.onAttachedToWindow();
+        for (OnWindowAttachListener listener : listeners) {
+            listener.onAttachedToWindow();
         }
     }
 
@@ -49,13 +49,18 @@ public class ObservedTextView extends AppCompatTextView {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
 
-        if (mOnWindowAttachListener != null) {
-            mOnWindowAttachListener.onDetachedFromWindow();
+        for (OnWindowAttachListener listener : listeners) {
+            listener.onDetachedFromWindow();
         }
     }
 
-    public void setOnWindowAttachListener(OnWindowAttachListener onWindowAttachListener) {
-        mOnWindowAttachListener = onWindowAttachListener;
+    public void addWindowAttachListener(OnWindowAttachListener listener) {
+        listeners.add(listener);
+    }
+
+    public void clearInlineImages() {
+        for (OnWindowAttachListener listener : listeners) listener.onDetachedFromWindow();
+        listeners.clear();
     }
 
     public interface OnWindowAttachListener {

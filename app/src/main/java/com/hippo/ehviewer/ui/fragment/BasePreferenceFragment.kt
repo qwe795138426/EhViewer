@@ -29,6 +29,17 @@ open class BasePreferenceFragment :
     PreferenceFragmentCompat(),
     Preference.OnPreferenceClickListener,
     Preference.OnPreferenceChangeListener {
+    override fun onCreateAdapter(preferenceScreen: androidx.preference.PreferenceScreen): androidx.recyclerview.widget.RecyclerView.Adapter<*> {
+        preferenceScreen.prepareWidgets(this is SettingsFragment)
+        return super.onCreateAdapter(preferenceScreen)
+    }
+
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        setDivider(null)
+        SettingsSections(listView)
+    }
+
     override fun onStart() {
         super.onStart()
         setTitle(fragmentTitle)

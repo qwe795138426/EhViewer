@@ -120,6 +120,8 @@
     <string name="add_to_favorite_success">已添加至收藏</string>
     <string name="add_to_favorite_failure">添加收藏失敗</string>
     <string name="remove_from_favorite_success">移除收藏成功</string>
+    <string name="cloud_removed_local_kept">已移除雲端收藏，保留本地收藏。</string>
+    <string name="cloud_remove_unconfirmed">無法確認雲端收藏是否已移除，請核對後重試。</string>
     <string name="remove_from_favorite_failure">移除收藏失敗</string>
     <!-- Gallery List Fab Action -->
     <string name="go_to">跳頁</string>
@@ -205,6 +207,7 @@
     <string name="action_image_cache_cleared">已清除圖片緩存</string>
     <string name="open_in_other_app">在其他應用中打開</string>
     <string name="filter_the_uploader">屏蔽上傳者“%s”？</string>
+    <string name="filter_save_failed">讀取或儲存屏蔽項失敗，請重試。</string>
     <string name="filter_added">已添加屏蔽項</string>
     <string name="copy_trans">複製翻譯</string>
     <string name="show_definition">查看定義</string>
@@ -272,6 +275,7 @@
     <!-- Gallery Comments -->
     <string name="gallery_comments">畫廊評論</string>
     <string name="no_one_comments_gallery">暫時沒有評論</string>
+    <string name="comment_unconfirmed">未能確認提交結果，草稿已保留。請核對評論後再試。</string>
     <string name="comment_successfully">評論成功</string>
     <string name="comment_failed">評論失敗</string>
     <string name="comment_user_uploader">%s （上傳者）</string>
@@ -333,7 +337,7 @@
     <string name="download_state_finish">已完成</string>
     <!-- Download Action Bar -->
     <string name="download_filter">篩選</string>
-    <string name="download_filter_title">篩選標題</string>
+    <string name="download_filter_state">下載狀態</string>
     <string name="download_start_all">全部開始</string>
     <string name="download_stop_all">全部停止</string>
     <string name="download_start_all_reversed">全部開始（倒序）</string>

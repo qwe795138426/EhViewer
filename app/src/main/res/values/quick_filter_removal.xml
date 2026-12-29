@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_remove_filter">Remove filter: %s</string>
+    <string name="quick_remove_rating">Remove minimum rating: %d stars</string>
+</resources>

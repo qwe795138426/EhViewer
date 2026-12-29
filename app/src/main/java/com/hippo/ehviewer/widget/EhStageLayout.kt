@@ -21,6 +21,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
+import android.view.ViewGroup
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout.AttachedBehavior
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
@@ -67,6 +68,16 @@ class EhStageLayout @JvmOverloads constructor(
     override fun getBehavior(): Behavior = Behavior()
 
     class Behavior : CoordinatorLayout.Behavior<EhStageLayout>() {
+        // Unlike a floating button, the selection bar occupies layout space.
+        // Translating it would cover the last rows, including their selection marks.
+        private fun reserveSpace(bar: BulkBar, height: Int) {
+            val params = bar.layoutParams as ViewGroup.MarginLayoutParams
+            if (params.bottomMargin != height) {
+                params.bottomMargin = height
+                bar.layoutParams = params
+            }
+        }
+
         @SuppressLint("RestrictedApi")
         override fun layoutDependsOn(
             parent: CoordinatorLayout,
@@ -81,7 +92,12 @@ class EhStageLayout @JvmOverloads constructor(
         ): Boolean {
             for (i in 0 until child.aboveSnackViewCount) {
                 val view = child.getAboveSnackViewAt(i)
-                if (view != null) {
+                if (view is BulkBar) {
+                    val margin = (dependency.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+                    // The snackbar margin includes navigation insets. Keep the entire
+                    // bar surface (including its padding) above the feedback window.
+                    reserveSpace(view, dependency.height + margin.coerceAtLeast(0))
+                } else if (view != null) {
                     val translationY = min(
                         0.0,
                         (
@@ -104,8 +120,13 @@ class EhStageLayout @JvmOverloads constructor(
             dependency: View,
         ) {
             for (i in 0 until child.aboveSnackViewCount) {
-                child.getAboveSnackViewAt(i)?.animate()?.setInterpolator(FastOutSlowInInterpolator())?.translationY(0f)
-                    ?.setDuration(75)?.start()
+                val view = child.getAboveSnackViewAt(i)
+                if (view is BulkBar) {
+                    reserveSpace(view, 0)
+                } else {
+                    view?.animate()?.setInterpolator(FastOutSlowInInterpolator())?.translationY(0f)
+                        ?.setDuration(75)?.start()
+                }
             }
         }
     }

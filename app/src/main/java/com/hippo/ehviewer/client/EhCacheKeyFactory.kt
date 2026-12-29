@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.client
 
 import com.hippo.ehviewer.client.data.AbstractGalleryInfo
+import okio.ByteString.Companion.encodeUtf8
 
 // E-Hentai Large Preview (v1 Cover): https://ehgt.org/**.jpg
 // ExHentai Large Preview (v1 Cover): https://s.exhentai.org/t/**.jpg
@@ -31,7 +32,8 @@ private val NormalPreviewKeyRegex = Regex("/(c[12m])/[^/]+/(\\d+-\\d+)")
 
 fun getImageKey(gid: Long, index: Int) = "image:$gid:$index"
 
-fun getThumbKey(gid: Long): String = "preview:large:$gid:0"
+// Covers can change without changing the gallery ID, and aren't necessarily large preview 0.
+fun getThumbKey(gid: Long, url: String?): String = "thumb:$gid:${url.orEmpty().encodeUtf8().sha256().hex()}"
 
 fun getLargePreviewKey(gid: Long, index: Int) = "preview:large:$gid:$index"
 

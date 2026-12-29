@@ -42,12 +42,9 @@ open class SolidScene : BaseScene() {
                 }
             }
             CHECK_STEP_SELECT_SITE -> {
-                var targetScene: String? = null
-                var targetArgs: Bundle? = null
-                if (null != args) {
-                    targetScene = args.getString(KEY_TARGET_SCENE)
-                    targetArgs = args.getBundle(KEY_TARGET_ARGS)
-                }
+                val destination = mainActivity?.takeDestination() ?: args
+                val targetScene = destination?.getString(KEY_TARGET_SCENE)
+                val targetArgs = destination?.getBundle(KEY_TARGET_ARGS)
                 var clazz: Class<*>? = null
                 if (targetScene != null) {
                     try {

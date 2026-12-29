@@ -19,13 +19,22 @@
     <color name="primary_drawable">#ffffffff</color>
     <color name="secondary_drawable">#4dffffff</color>
 
-    <color name="content">@color/grey_825</color>
-    <color name="content_activated">@color/grey_600</color>
+    <color name="content">#242C2B</color>
+    <color name="action_ink">#85E3CD</color>
+    <color name="colorPrimary">@color/action_ink</color>
+    <color name="action_tone">#16483F</color>
+    <color name="surface_edge">#3C4946</color>
+    <color name="surface_ripple">#22A0F4DF</color>
+    <color name="gallery_title">@android:color/white</color>
+    <color name="gallery_category">#A6F4E4</color>
+    <color name="gallery_meta">#DBE6E3</color>
+    <color name="gallery_star">#FFD180</color>
+    <color name="content_activated">@color/action_tone</color>
     <color name="widget">@color/grey_700</color>
-    <color name="progress">@color/grey_600</color>
+    <color name="progress">@color/action_ink</color>
     <color name="tag_group_background">@color/grey_775</color>
     <color name="tag_background">@color/grey_775</color>
-    <color name="gallery_detail_button_background">@color/grey_775</color>
+    <color name="gallery_detail_button_background">@color/content</color>
 
     <!-- divider -->
     <color name="divider">#20ffffff</color>
@@ -33,11 +42,11 @@
     <!-- shadow -->
 
     <!-- Gallery Activity -->
-    <color name="gallery_slider_background">@color/grey_900</color>
+    <color name="gallery_slider_background">@color/content</color>
 
     <!-- Lock pattern view -->
     <color name="lock_pattern_view_regular_color">#8affffff</color>
 
     <!--Shortcut background-->
-    <color name="colorBackground">#303030</color>
+    <color name="colorBackground">#161D1C</color>
 </resources>

@@ -16,99 +16,72 @@
 package com.hippo.ehviewer.widget
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Parcelable
 import android.util.AttributeSet
 import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TableLayout
+import android.widget.CheckedTextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.util.getParcelableCompat
-import com.hippo.widget.CheckTextView
-import com.hippo.yorozuya.NumberUtils
+import com.hippo.widget.SimpleGridLayout
 
 class CategoryTable @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-) : TableLayout(context, attrs),
-    View.OnLongClickListener {
-    private var mDoujinshi: CheckTextView
-    private var mManga: CheckTextView
-    private var mArtistCG: CheckTextView
-    private var mGameCG: CheckTextView
-    private var mWestern: CheckTextView
-    private var mNonH: CheckTextView
-    private var mImageSets: CheckTextView
-    private var mCosplay: CheckTextView
-    private var mAsianPorn: CheckTextView
-    private var mMisc: CheckTextView
-    private var mOptions: Array<CheckTextView>
+) : SimpleGridLayout(context, attrs) {
+    private val spacing = resources.getDimensionPixelSize(R.dimen.search_choice_gap)
+    private val options = linkedMapOf<Int, CheckedTextView>()
 
     init {
-        LayoutInflater.from(context).inflate(R.layout.widget_category_table, this)
-        val row0 = getChildAt(0) as ViewGroup
-        mDoujinshi = row0.getChildAt(0) as CheckTextView
-        mManga = row0.getChildAt(1) as CheckTextView
-        val row1 = getChildAt(1) as ViewGroup
-        mArtistCG = row1.getChildAt(0) as CheckTextView
-        mGameCG = row1.getChildAt(1) as CheckTextView
-        val row2 = getChildAt(2) as ViewGroup
-        mWestern = row2.getChildAt(0) as CheckTextView
-        mNonH = row2.getChildAt(1) as CheckTextView
-        val row3 = getChildAt(3) as ViewGroup
-        mImageSets = row3.getChildAt(0) as CheckTextView
-        mCosplay = row3.getChildAt(1) as CheckTextView
-        val row4 = getChildAt(4) as ViewGroup
-        mAsianPorn = row4.getChildAt(0) as CheckTextView
-        mMisc = row4.getChildAt(1) as CheckTextView
-        mOptions = arrayOf(
-            mDoujinshi, mManga, mArtistCG, mGameCG, mWestern, mNonH, mImageSets, mCosplay, mAsianPorn, mMisc,
-        )
-        for (option in mOptions) {
-            option.setOnLongClickListener(this)
-        }
-    }
-
-    override fun onLongClick(v: View): Boolean {
-        if (v is CheckTextView) {
-            val checked = v.isChecked
-            for (option in mOptions) {
-                if (option !== v) {
-                    option.isChecked = !checked
-                }
+        setItemMargin(spacing)
+        val inflater = LayoutInflater.from(context)
+        val dotSize = resources.getDimensionPixelSize(R.dimen.search_category_dot)
+        for ((type, label) in categories) {
+            val option = inflater.inflate(R.layout.widget_category_table, this, false) as CheckedTextView
+            val dot = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setSize(dotSize, dotSize)
+                setColor(EhUtils.getCategoryColor(type))
             }
+            option.setText(label)
+            option.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, context.getDrawable(R.drawable.search_category_check), null)
+            option.setOnClickListener { option.toggle() }
+            option.setOnLongClickListener {
+                for (other in options.values) {
+                    if (other !== option) other.isChecked = !option.isChecked
+                }
+                true
+            }
+            ViewCompat.replaceAccessibilityAction(
+                option, AccessibilityActionCompat.ACTION_LONG_CLICK, context.getString(R.string.category_invert_others),
+            ) { view, _ -> view.performLongClick() }
+            options[type] = option
+            addView(option)
         }
-        return true
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val half = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - spacing) / 2
+        val fits = options.values.all {
+            it.paint.measureText(it.text.toString()) + it.compoundPaddingLeft + it.compoundPaddingRight <= half
+        }
+        setColumnCount(if (fits) 2 else 1)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // The form stores included categories. Only ListUrlBuilder inverts them for f_cats.
     var category: Int
         get() {
-            var category = 0
-            if (!mDoujinshi.isChecked) category = category or EhUtils.DOUJINSHI
-            if (!mManga.isChecked) category = category or EhUtils.MANGA
-            if (!mArtistCG.isChecked) category = category or EhUtils.ARTIST_CG
-            if (!mGameCG.isChecked) category = category or EhUtils.GAME_CG
-            if (!mWestern.isChecked) category = category or EhUtils.WESTERN
-            if (!mNonH.isChecked) category = category or EhUtils.NON_H
-            if (!mImageSets.isChecked) category = category or EhUtils.IMAGE_SET
-            if (!mCosplay.isChecked) category = category or EhUtils.COSPLAY
-            if (!mAsianPorn.isChecked) category = category or EhUtils.ASIAN_PORN
-            if (!mMisc.isChecked) category = category or EhUtils.MISC
-            return category
+            var mask = 0
+            for ((type, option) in options) if (option.isChecked) mask = mask or type
+            return mask
         }
-        set(category) {
-            mDoujinshi.isChecked = !NumberUtils.int2boolean(category and EhUtils.DOUJINSHI)
-            mManga.isChecked = !NumberUtils.int2boolean(category and EhUtils.MANGA)
-            mArtistCG.isChecked = !NumberUtils.int2boolean(category and EhUtils.ARTIST_CG)
-            mGameCG.isChecked = !NumberUtils.int2boolean(category and EhUtils.GAME_CG)
-            mWestern.isChecked = !NumberUtils.int2boolean(category and EhUtils.WESTERN)
-            mNonH.isChecked = !NumberUtils.int2boolean(category and EhUtils.NON_H)
-            mImageSets.isChecked = !NumberUtils.int2boolean(category and EhUtils.IMAGE_SET)
-            mCosplay.isChecked = !NumberUtils.int2boolean(category and EhUtils.COSPLAY)
-            mAsianPorn.isChecked = !NumberUtils.int2boolean(category and EhUtils.ASIAN_PORN)
-            mMisc.isChecked = !NumberUtils.int2boolean(category and EhUtils.MISC)
+        set(value) {
+            for ((type, option) in options) option.isChecked = value and type != 0
         }
 
     override fun onSaveInstanceState(): Parcelable {
@@ -126,6 +99,18 @@ class CategoryTable @JvmOverloads constructor(
     }
 
     companion object {
+        private val categories = listOf(
+            EhUtils.DOUJINSHI to R.string.doujinshi,
+            EhUtils.MANGA to R.string.manga,
+            EhUtils.ARTIST_CG to R.string.artist_cg,
+            EhUtils.GAME_CG to R.string.game_cg,
+            EhUtils.WESTERN to R.string.western,
+            EhUtils.NON_H to R.string.non_h,
+            EhUtils.IMAGE_SET to R.string.image_set,
+            EhUtils.COSPLAY to R.string.cosplay,
+            EhUtils.ASIAN_PORN to R.string.asian_porn,
+            EhUtils.MISC to R.string.misc,
+        )
         private const val STATE_KEY_SUPER = "super"
         private const val STATE_KEY_CATEGORY = "category"
     }

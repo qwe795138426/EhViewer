@@ -17,12 +17,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="16dp"
     android:height="16dp"
-    android:tint="?android:attr/textColorSecondary"
+    android:tint="@color/gallery_meta"
     android:viewportWidth="24"
     android:viewportHeight="24">
 
+    <!-- List membership, not a guarantee that every page is available offline. -->
     <path
         android:fillColor="@android:color/white"
-        android:pathData="@string/pd_download" />
+        android:pathData="M1.5,4.5H12V7.5H1.5Z M1.5,10.5H10.5V13.5H1.5Z M1.5,16.5H10.5V19.5H1.5Z M16.5,4.5H19.5V13.5H23L18,19.5L13,13.5H16.5Z" />
 
 </vector>

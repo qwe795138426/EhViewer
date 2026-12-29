@@ -24,10 +24,28 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 
+data class ReadingMark(
+    val gid: Long,
+    val page: Int,
+    val total: Int,
+)
+
 @Dao
 interface HistoryDao : BasicDao<HistoryInfo> {
     @Query("SELECT * FROM HISTORY WHERE GID = :gid")
     fun load(gid: Long): HistoryInfo?
+
+    @Query("SELECT GID AS gid, READ_PAGE AS page, READ_TOTAL AS total FROM HISTORY WHERE GID IN (:ids)")
+    fun marks(ids: List<Long>): kotlinx.coroutines.flow.Flow<List<ReadingMark>>
+
+    @Query("SELECT GID FROM HISTORY WHERE GID IN (:ids) AND READ_TOTAL > 0 AND READ_PAGE >= READ_TOTAL")
+    fun finishedIds(ids: List<Long>): kotlinx.coroutines.flow.Flow<List<Long>>
+
+    @Query("UPDATE HISTORY SET READ_PAGE = 0, READ_TOTAL = 0 WHERE GID IN (:gids)")
+    fun resetMarks(gids: List<Long>)
+
+    @Query("DELETE FROM HISTORY WHERE GID = :gid")
+    fun deleteByGid(gid: Long)
 
     @Query("SELECT * FROM HISTORY ORDER BY TIME DESC")
     override fun list(): List<HistoryInfo>
@@ -35,8 +53,17 @@ interface HistoryDao : BasicDao<HistoryInfo> {
     @Query("SELECT * FROM HISTORY ORDER BY TIME DESC LIMIT :limit OFFSET :offset")
     fun list(offset: Int, limit: Int): List<HistoryInfo>
 
-    @Query("SELECT * FROM HISTORY ORDER BY TIME DESC")
-    fun listLazy(): PagingSource<Int, HistoryInfo>
+    @Query("""
+        SELECT * FROM HISTORY WHERE
+            (:status = 0 OR (:status = 1 AND READ_PAGE = 0)
+             OR (:status = 2 AND READ_PAGE > 0 AND READ_PAGE < READ_TOTAL)
+             OR (:status = 3 AND READ_TOTAL > 0 AND READ_PAGE >= READ_TOTAL))
+            AND (:term = '' OR instr(lower(TITLE), lower(:term)) > 0
+                OR instr(lower(TITLE_JPN), lower(:term)) > 0
+                OR instr(lower(UPLOADER), lower(:term)) > 0)
+        ORDER BY TIME DESC, GID DESC
+    """)
+    fun listLazy(status: Int, term: String): PagingSource<Int, HistoryInfo>
 
     @Update
     fun update(historyInfo: HistoryInfo)

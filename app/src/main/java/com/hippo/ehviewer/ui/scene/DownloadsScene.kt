@@ -26,11 +26,15 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ProgressBar
+import com.hippo.ehviewer.widget.ReaderOption
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
@@ -38,13 +42,16 @@ import androidx.core.util.size
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.OrientationHelper
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.hippo.app.CheckBoxDialogBuilder
 import com.hippo.app.EditTextDialogBuilder
 import com.hippo.easyrecyclerview.EasyRecyclerView
@@ -59,7 +66,9 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.getThumbKey
+import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.ehviewer.dao.DownloadInfo
+import com.hippo.ehviewer.dao.DownloadLabel
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadManager.DownloadInfoListener
 import com.hippo.ehviewer.download.DownloadService
@@ -71,11 +80,8 @@ import com.hippo.ehviewer.widget.SimpleRatingView
 import com.hippo.scene.Announcer
 import com.hippo.unifile.UniFile
 import com.hippo.util.launchIO
-import com.hippo.util.launchNonCancellable
-import com.hippo.util.launchUI
 import com.hippo.view.ViewTransition
-import com.hippo.widget.FabLayout
-import com.hippo.widget.FabLayout.OnClickFabListener
+import com.hippo.ehviewer.widget.BulkBar
 import com.hippo.widget.LoadImageView
 import com.hippo.widget.recyclerview.AutoStaggeredGridLayoutManager
 import com.hippo.yorozuya.FileUtils
@@ -83,14 +89,12 @@ import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.LongList
-import java.util.LinkedList
 import rikka.core.res.resolveColor
 
 @SuppressLint("RtlHardcoded")
 class DownloadsScene :
     ToolbarScene(),
     DownloadInfoListener,
-    OnClickFabListener,
     OnDragHandlerListener {
     private lateinit var mLabels: MutableList<String>
     private var mLabel: String? = null
@@ -99,16 +103,32 @@ class DownloadsScene :
     private var mFastScroller: FastScroller? = null
     private var mRecyclerView: EasyRecyclerView? = null
     private var mViewTransition: ViewTransition? = null
-    private var mFabLayout: FabLayout? = null
+    private var bulkBar: BulkBar? = null
     private var mAdapter: DownloadAdapter? = null
     private var mItemTouchHelper: ItemTouchHelper? = null
     private var mLayoutManager: AutoStaggeredGridLayoutManager? = null
+    private var movingLabel = false
     private var mLabelAdapter: DownloadLabelAdapter? = null
     private var mLabelItemTouchHelper: ItemTouchHelper? = null
-    private var mKeyword: String? = null
+    private var mKeyword = ""
+    private val choiceListener = DownloadChoiceListener()
+    private val filtered get() = mType != -1 || mKeyword.isNotEmpty()
     private var mSort = Settings.defaultSortingMethod
     private var mType = -1
     private var mInitPosition = -1
+    private var rowStates = mutableListOf<RowState>()
+    private val rowByGid = HashMap<Long, Int>()
+    private var activeLabel: DownloadLabel? = null
+    private var labelCounts = emptyList<Int>()
+
+    // DownloadManager mutates the same DownloadInfo instances before notifying listeners.
+    private data class RowState(
+        val state: Int, val legacy: Int, val finished: Int, val total: Int, val speed: Long, val draggable: Boolean,
+    )
+
+    private fun rowState(info: DownloadInfo) = RowState(
+        info.state, info.legacy, info.finished, info.total, info.speed, mSort == 0 && !filtered,
+    )
 
     override fun getNavCheckedItem(): Int = R.id.nav_downloads
 
@@ -119,7 +139,14 @@ class DownloadsScene :
         mLabels.add(getString(R.string.download_all))
         mLabels.add(getString(R.string.default_download_label_name))
         listLabel.forEach {
-            mLabels.add(it.label!!)
+            mLabels.add(it.label.orEmpty())
+        }
+        labelCounts = mLabels.mapIndexed { index, label ->
+            when (index) {
+                0 -> DownloadManager.allDownloadInfoList.size
+                1 -> DownloadManager.defaultDownloadInfoList.size
+                else -> DownloadManager.getLabelDownloadInfoList(label)?.size ?: 0
+            }
         }
     }
 
@@ -133,7 +160,11 @@ class DownloadsScene :
         val gid = args.getLong(KEY_GID, -1L)
         if (-1L != gid) {
             DownloadManager.getDownloadInfo(gid)?.let {
+                mRecyclerView?.outOfCustomChoiceMode()
+                mKeyword = ""
+                mType = -1
                 mLabel = it.label
+                view?.let(::bindFilters)
                 updateForLabel()
                 updateView()
 
@@ -158,7 +189,6 @@ class DownloadsScene :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        DownloadManager.addDownloadInfoListener(this)
         if (savedInstanceState == null) {
             onInit()
         } else {
@@ -169,11 +199,11 @@ class DownloadsScene :
     override fun onDestroy() {
         super.onDestroy()
         mList = null
-        DownloadManager.removeDownloadInfoListener(this)
+        rowStates.clear()
+        rowByGid.clear()
     }
 
-    @SuppressLint("NotifyDataSetChanged")
-    private fun updateForLabel() {
+    private fun updateForLabel(keepShuffle: Boolean = false, preserveAnchor: Boolean = keepShuffle) {
         var list: MutableList<DownloadInfo>?
         if (mLabel == null) {
             list = DownloadManager.allDownloadInfoList
@@ -187,25 +217,24 @@ class DownloadsScene :
             }
         }
 
-        if (mType != -1) {
-            mList = ArrayList()
-            list.forEach {
-                if (mKeyword != null && EhUtils.getSuitableTitle(it).contains(mKeyword!!, true) || it.state == mType) {
-                    mList!!.add(it)
-                }
-            }
-        } else {
-            mList = list
-        }
-
+        activeLabel = if (mLabel == null) null else DownloadManager.labelList.firstOrNull { it.label == mLabel }
+        val order = if (mSort == 10 && keepShuffle) mList?.mapIndexed { i, info -> info.gid to i }?.toMap() else null
+        // Keep the adapter's membership independent, including while the view is stopped.
+        val next = if (!filtered && mSort == 0) {
+            // Drag operations address the manager's date-sorted positions, including after pinning.
+            list.sortByDescending { it.time }
+            ArrayList(list)
+        } else list.filterTo(ArrayList()) { matches(it) }
         if (mSort == 10) {
-            mList = ArrayList(mList!!.shuffled())
+            if (order == null) next.shuffle()
+            else next.sortBy { order[it.gid] ?: Int.MAX_VALUE }
+        } else if (mSort == 0) {
+            if (filtered) next.sortByDescending { it.time }
         } else {
-            mList!!.sortWith { o1, o2 ->
+            next.sortWith { o1, o2 ->
                 val title1 = EhUtils.getSuitableTitle(o1)
                 val title2 = EhUtils.getSuitableTitle(o2)
                 when (mSort) {
-                    0 -> o2.time.compareTo(o1.time)
                     1 -> o1.time.compareTo(o2.time)
                     2 -> title1.compareTo(title2, true)
                     3 -> title2.compareTo(title1, true)
@@ -220,11 +249,69 @@ class DownloadsScene :
             }
         }
 
-        mAdapter?.notifyDataSetChanged()
-
+        replaceRows(next, preserveAnchor)
         updateTitle()
         Settings.putRecentDownloadLabel(mLabel)
     }
+
+    private fun replaceRows(next: MutableList<DownloadInfo>, preserveAnchor: Boolean) {
+        val old = mList.orEmpty()
+        if (mList != null && old.size == next.size && old.indices.all { old[it] === next[it] }) {
+            next.forEachIndexed(::updateState)
+            return
+        }
+        val previous = rowStates
+        val states = next.mapTo(ArrayList(next.size), ::rowState)
+        val adapter = mAdapter
+        val changes = if (adapter == null) null else DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = next.size
+            override fun areItemsTheSame(i: Int, j: Int) = old[i].gid == next[j].gid
+            override fun areContentsTheSame(i: Int, j: Int) = old[i] === next[j] && previous[i] == states[j]
+            override fun getChangePayload(i: Int, j: Int): Any? = if (old[i] === next[j]) PAYLOAD_STATE else null
+        })
+        val anchor = if (preserveAnchor) captureAnchor(old, next) else null
+        mList = next
+        rowStates = states
+        rowByGid.clear()
+        next.forEachIndexed { index, info -> rowByGid[info.gid] = index }
+        mRecyclerView?.let {
+            it.reconcileCheckedIds()
+            if (it.isInCustomChoice) bulkBar?.update(it.checkedItemCount)
+        }
+        if (adapter != null) changes?.dispatchUpdatesTo(adapter)
+        if (anchor != null) mLayoutManager?.scrollToPositionWithOffset(anchor.first, anchor.second)
+    }
+
+    private fun captureAnchor(old: List<DownloadInfo>, next: List<DownloadInfo>): Pair<Int, Int>? {
+        val recycler = mRecyclerView ?: return null
+        val layout = mLayoutManager ?: return null
+        if (recycler.childCount == 0 || next.isEmpty()) return null
+        val axis = OrientationHelper.createVerticalHelper(layout)
+        for (index in 0 until recycler.childCount) {
+            val child = recycler.getChildAt(index)
+            if (axis.getDecoratedEnd(child) <= axis.startAfterPadding) continue
+            val offset = axis.getDecoratedStart(child) - axis.startAfterPadding
+            val gid = recycler.getChildViewHolder(child).itemId
+            val from = old.indexOfFirst { it.gid == gid }
+            if (from < 0) continue
+            if (from == 0 && offset >= 0) return null
+            val target = next.indexOfFirst { it.gid == gid }
+            if (target >= 0) return if (from == target) null else target to offset
+        }
+        return null
+    }
+
+    private fun updateState(index: Int, info: DownloadInfo) {
+        val state = rowState(info)
+        if (rowStates[index] == state) return
+        rowStates[index] = state
+        mAdapter?.notifyItemChanged(index, PAYLOAD_STATE)
+    }
+
+    private fun matches(info: DownloadInfo): Boolean = (mType == -1 || info.state == mType) &&
+        (mKeyword.isEmpty() || info.title?.contains(mKeyword, true) == true ||
+            info.titleJpn?.contains(mKeyword, true) == true || info.uploader?.contains(mKeyword, true) == true)
 
     private fun updateTitle() {
         setTitle(
@@ -244,12 +331,16 @@ class DownloadsScene :
 
     private fun onRestore(savedInstanceState: Bundle) {
         mLabel = savedInstanceState.getString(KEY_LABEL)
+        mType = savedInstanceState.getInt(KEY_STATE, -1)
+        mKeyword = savedInstanceState.getString(KEY_QUERY).orEmpty()
         updateForLabel()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_LABEL, mLabel)
+        outState.putInt(KEY_STATE, mType)
+        outState.putString(KEY_QUERY, mKeyword)
     }
 
     override fun onCreateViewWithToolbar(
@@ -258,15 +349,28 @@ class DownloadsScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_download, container, false)
+        viewLifecycleOwner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                DownloadManager.addDownloadInfoListener(this@DownloadsScene)
+                activeLabel?.let { label ->
+                    mLabel = label.takeIf { DownloadManager.labelList.any { it === label } }?.label
+                }
+                onReload()
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                DownloadManager.removeDownloadInfoListener(this@DownloadsScene)
+            }
+        })
+        bindFilters(view)
         val content = ViewUtils.`$$`(view, R.id.content)
         mRecyclerView = ViewUtils.`$$`(content, R.id.recycler_view) as EasyRecyclerView
         mFastScroller = ViewUtils.`$$`(content, R.id.fast_scroller) as FastScroller
-        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as FabLayout
         mTip = ViewUtils.`$$`(view, R.id.tip) as TextView
         mViewTransition = ViewTransition(content, mTip)
         val context = context
         val resources = context!!.resources
-        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_download)
+        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.empty_download)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
         mAdapter = DownloadAdapter()
@@ -279,7 +383,7 @@ class DownloadsScene :
         mRecyclerView!!.clipToPadding = false
         mRecyclerView!!.clipChildren = false
         mRecyclerView!!.setChoiceMode(EasyRecyclerView.CHOICE_MODE_MULTIPLE_CUSTOM)
-        mRecyclerView!!.setCustomCheckedListener(DownloadChoiceListener())
+        mRecyclerView!!.setCustomCheckedListener(choiceListener)
         // Cancel change animation
         val itemAnimator = mRecyclerView!!.itemAnimator
         if (itemAnimator is SimpleItemAnimator) {
@@ -301,11 +405,10 @@ class DownloadsScene :
         handlerDrawable.setColor(theme.resolveColor(R.attr.widgetColorThemeAccent))
         mFastScroller!!.setHandlerDrawable(handlerDrawable)
         mFastScroller!!.setOnDragHandlerListener(this)
-        mFabLayout!!.setExpanded(expanded = false, animation = false)
-        mFabLayout!!.setHidePrimaryFab(true)
-        mFabLayout!!.setAutoCancel(false)
-        mFabLayout!!.setOnClickFabListener(this)
-        addAboveSnackView(mFabLayout!!)
+        bulkBar = view.findViewById<BulkBar>(R.id.bulk_bar).also {
+            it.bind(mRecyclerView!!, downloads = true, ::runSelectionAction)
+            addAboveSnackView(it)
+        }
         updateView()
         return view
     }
@@ -316,18 +419,27 @@ class DownloadsScene :
         setNavigationIcon(R.drawable.ic_baseline_menu_24)
     }
 
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        super.onViewStateRestored(savedInstanceState)
+        mRecyclerView?.let {
+            it.reconcileCheckedIds()
+            if (it.isInCustomChoice) choiceListener.onIntoCustomChoice(it)
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
-        if (null != mFabLayout) {
-            removeAboveSnackView(mFabLayout!!)
-            mFabLayout = null
-        }
+        mRecyclerView?.stopScroll()
+        mItemTouchHelper?.attachToRecyclerView(null)
+        mItemTouchHelper = null
+        mFastScroller = null
+        bulkBar?.let { removeAboveSnackView(it) }
+        bulkBar = null
         mRecyclerView = null
+        mLabelAdapter = null
+        mLabelItemTouchHelper = null
         mViewTransition = null
+        mTip = null
         mAdapter = null
         mLayoutManager = null
     }
@@ -346,68 +458,20 @@ class DownloadsScene :
         }
         when (item.itemId) {
             R.id.action_filter -> {
-                AlertDialog.Builder(requireActivity())
-                    .setSingleChoiceItems(
-                        R.array.download_state,
-                        mType + 1,
-                    ) { dialog: DialogInterface, which: Int ->
-                        dialog.dismiss()
-                        if (which == 6) {
-                            showFilterTitleDialog()
-                        } else {
-                            mType = which - 1
-                            mKeyword = null
-                            updateForLabel()
-                            updateView()
-                        }
-                    }
-                    .show()
+                showFilters()
                 return true
             }
-            R.id.action_start_all -> {
-                val intent = Intent(activity, DownloadService::class.java)
-                intent.action = DownloadService.ACTION_START_ALL
-                ContextCompat.startForegroundService(activity, intent)
-                return true
-            }
-            R.id.action_stop_all -> {
-                // DownloadManager Actions
-                DownloadManager.stopAllDownload()
+            R.id.action_start_all, R.id.action_stop_all, R.id.action_reset_reading_progress,
+            R.id.action_start_all_reversed -> {
+                confirmBatch(item.itemId)
                 return true
             }
             R.id.action_open_download_labels -> {
                 openDrawer(GravityCompat.END)
                 return true
             }
-            R.id.action_reset_reading_progress -> {
-                AlertDialog.Builder(requireContext())
-                    .setMessage(R.string.reset_reading_progress_message)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                        lifecycleScope.launchNonCancellable {
-                            // DownloadManager Actions
-                            DownloadManager.resetAllReadingProgress()
-                        }
-                    }.show()
-                return true
-            }
-            R.id.action_start_all_reversed -> {
-                val list = mList ?: return true
-                val gidList = LongList()
-                for (i in list.size - 1 downTo 0) {
-                    val info = list[i]
-                    if (info.state != DownloadInfo.STATE_FINISH) {
-                        gidList.add(info.gid)
-                    }
-                }
-                val intent = Intent(activity, DownloadService::class.java)
-                intent.action = DownloadService.ACTION_START_RANGE
-                intent.putExtra(DownloadService.KEY_GID_LIST, gidList)
-                ContextCompat.startForegroundService(activity, intent)
-                return true
-            }
             R.id.action_sort -> {
-                AlertDialog.Builder(requireActivity())
+                MaterialAlertDialogBuilder(requireActivity())
                     .setSingleChoiceItems(
                         R.array.download_sort,
                         mSort,
@@ -415,7 +479,7 @@ class DownloadsScene :
                         mSort = which
                         Settings.putDefaultSortingMethod(which)
                         dialog.dismiss()
-                        updateForLabel()
+                        updateForLabel(preserveAnchor = true)
                         updateView()
                     }
                     .show()
@@ -425,32 +489,84 @@ class DownloadsScene :
         }
     }
 
-    private fun showFilterTitleDialog() {
-        val builder = EditTextDialogBuilder(
-            requireActivity(),
-            null,
-            getString(R.string.download_filter_title),
-        )
-        builder.setTitle(R.string.search)
-        builder.setPositiveButton(android.R.string.ok, null)
-        val dialog = builder.show()
-        val button: View? = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
-        button?.setOnClickListener {
-            val text = builder.text.trim { it <= ' ' }
-            if (TextUtils.isEmpty(text)) {
-                builder.setError(getString(R.string.text_is_empty))
-            } else {
-                builder.setError(null)
-                dialog.dismiss()
-                mType = 5
-                mKeyword = text.lowercase()
-                updateForLabel()
-                updateView()
-            }
+    private fun confirmBatch(action: Int) {
+        val activity = mainActivity ?: return
+        fun targets() = downloadTargets(action, DownloadManager.allDownloadInfoList, mList.orEmpty())
+        val pending = targets()
+        val message = when (action) {
+            R.id.action_start_all -> R.string.download_global_start
+            R.id.action_stop_all -> R.string.download_global_stop
+            R.id.action_reset_reading_progress -> R.string.download_global_reset
+            else -> R.string.download_reverse_results
+        }
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setMessage(getString(message, pending.size))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (mRecyclerView?.isInCustomChoice != false || pending != targets()) {
+                    showTip(R.string.download_selection_changed, LENGTH_SHORT)
+                    return@setPositiveButton
+                }
+                when (action) {
+                    R.id.action_stop_all -> DownloadManager.stopAllDownload()
+                    R.id.action_reset_reading_progress -> DownloadManager.resetAllReadingProgress()
+                    else -> {
+                        val ids = LongList()
+                        pending.forEach { ids.add(it.gid) }
+                        val intent = Intent(activity, DownloadService::class.java)
+                            .setAction(DownloadService.ACTION_START_RANGE)
+                            .putExtra(DownloadService.KEY_SKIP_FINISHED, true)
+                            .putExtra(DownloadService.KEY_GID_LIST, ids)
+                        ContextCompat.startForegroundService(activity, intent)
+                    }
+                }
+            }.show()
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = pending.isNotEmpty()
+    }
+
+    private fun bindFilters(root: View) {
+        root.findViewById<View>(R.id.active_filters).visibility = if (filtered) View.VISIBLE else View.GONE
+        val summary = root.findViewById<TextView>(R.id.filter_summary)
+        val status = resources.getStringArray(R.array.download_state)[mType + 1]
+        summary.text = listOf(status, mKeyword).filter { it.isNotEmpty() }.joinToString(" · ")
+        summary.setOnClickListener { showFilters() }
+        root.findViewById<View>(R.id.clear_filters).setOnClickListener { applyFilters(-1, "") }
+    }
+
+    private fun applyFilters(state: Int, query: String) {
+        val root = view ?: return
+        if (mRecyclerView?.isInCustomChoice != false || state == mType && query == mKeyword) return
+        mType = state
+        mKeyword = query
+        bindFilters(root)
+        updateForLabel()
+        updateView()
+        mRecyclerView?.scrollToPosition(0)
+    }
+
+    private fun showFilters() {
+        if (mRecyclerView?.isInCustomChoice != false) return
+        val builder = MaterialAlertDialogBuilder(requireContext())
+        val form = LayoutInflater.from(builder.context).inflate(R.layout.dialog_download_filter, null)
+        val query = form.findViewById<EditText>(R.id.download_query)
+        val state = form.findViewById<ReaderOption>(R.id.download_status)
+        query.setText(mKeyword)
+        query.setSelection(query.length())
+        state.bind(R.array.download_state, mType + 1)
+        val dialog = builder.setTitle(R.string.download_filter)
+            .setView(form)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.apply) { _, _ ->
+                applyFilters(state.selection - 1, query.text.toString().trim())
+            }.show()
+        query.setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         }
     }
 
     fun updateView() {
+        mTip?.setText(if (filtered) R.string.downloads_no_match else R.string.no_download_info)
         if (mList.isNullOrEmpty()) {
             mViewTransition?.showView(1)
         } else {
@@ -488,7 +604,7 @@ class DownloadsScene :
                     items[i + 2] = list[i].label
                     i++
                 }
-                AlertDialog.Builder(requireContext())
+                MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.default_download_label)
                     .setItems(items) { _: DialogInterface?, which: Int ->
                         if (which == 0) {
@@ -517,7 +633,6 @@ class DownloadsScene :
             LayoutUtils.dp2pix(context, 1f),
         )
         decoration.setShowLastDivider(true)
-        mLabelAdapter!!.setHasStableIds(true)
         mLabelItemTouchHelper = ItemTouchHelper(DownloadLabelItemTouchHelperCallback())
         mLabelItemTouchHelper!!.attachToRecyclerView(recyclerView)
         recyclerView.adapter = mLabelAdapter
@@ -544,171 +659,149 @@ class DownloadsScene :
         }
     }
 
-    override fun onClickPrimaryFab(view: FabLayout, fab: FloatingActionButton) {
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            mRecyclerView!!.outOfCustomChoiceMode()
-        }
-    }
-
-    override fun onClickSecondaryFab(view: FabLayout, fab: FloatingActionButton, position: Int) {
+    private fun runSelectionAction(action: Int) {
         val context = context
         val activity = mainActivity
         val recyclerView = mRecyclerView
         if (null == context || null == activity || null == recyclerView) {
             return
         }
-        if (0 == position) {
-            recyclerView.checkAll()
-        } else {
-            val list = mList ?: return
-            var gidList: LongList? = null
-            var downloadInfoList: MutableList<DownloadInfo>? = null
-            val collectGid = position == 2 || position == 3 || position == 4 // Start, Stop, Delete
-            val collectDownloadInfo = position == 1 || position == 4 || position == 5 // Pin, Delete, Move
-            if (collectGid) {
-                gidList = LongList()
+        if (!recyclerView.isInCustomChoice || recyclerView.checkedItemCount == 0) return
+        val list = mList ?: return
+        val selected = recyclerView.checkedItemPositions ?: return
+        val downloadInfoList = ArrayList<DownloadInfo>(recyclerView.checkedItemCount)
+        val gidList = LongList()
+        for (i in 0 until selected.size) {
+            if (!selected.valueAt(i)) continue
+            val info = list.getOrNull(selected.keyAt(i)) ?: return
+            if (DownloadManager.getDownloadInfo(info.gid) !== info) return
+            downloadInfoList.add(info)
+            gidList.add(info.gid)
+        }
+        if (downloadInfoList.size != recyclerView.checkedItemCount) return
+        when (action) {
+            R.id.bulk_pin -> {
+                val pinList = downloadInfoList.reversed()
+                val nowTimeStamp = System.currentTimeMillis()
+                for (i in pinList.indices) {
+                    pinList[i].time = nowTimeStamp + i
+                    // DB Actions
+                    EhDB.putDownloadInfo(pinList[i])
+                }
+                recyclerView.outOfCustomChoiceMode()
+                updateForLabel(preserveAnchor = true)
             }
-            if (collectDownloadInfo) {
-                downloadInfoList = LinkedList()
+            R.id.bulk_start -> {
+                val intent = Intent(activity, DownloadService::class.java)
+                intent.action = DownloadService.ACTION_START_RANGE
+                intent.putExtra(DownloadService.KEY_GID_LIST, gidList)
+                ContextCompat.startForegroundService(activity, intent)
+                // Cancel check mode
+                recyclerView.outOfCustomChoiceMode()
             }
-            recyclerView.checkedItemPositions?.let {
-                for (i in 0 until it.size) {
-                    if (it.valueAt(i)) {
-                        val info = list[it.keyAt(i)]
-                        if (collectDownloadInfo) {
-                            downloadInfoList!!.add(info)
-                        }
-                        if (collectGid) {
-                            gidList!!.add(info.gid)
-                        }
-                    }
-                }
+            R.id.bulk_pause -> {
+                // DownloadManager Actions
+                DownloadManager.stopRangeDownload(gidList)
+                // Cancel check mode
+                recyclerView.outOfCustomChoiceMode()
             }
-            when (position) {
-                // Pin to top
-                1 -> {
-                    val pinList = downloadInfoList!!.reversed()
-                    val nowTimeStamp = System.currentTimeMillis()
-                    for (i in pinList.indices) {
-                        pinList[i].time = nowTimeStamp + i
-                        // DB Actions
-                        EhDB.putDownloadInfo(pinList[i])
-                    }
-                    recyclerView.outOfCustomChoiceMode()
-                    updateForLabel()
+            R.id.bulk_remove -> {
+                val builder = CheckBoxDialogBuilder(
+                    context,
+                    getString(R.string.download_remove_dialog_message_2, gidList.size),
+                    getString(R.string.download_remove_dialog_check_text),
+                    Settings.removeImageFiles,
+                )
+                val helper = DeleteRangeDialogHelper(
+                    downloadInfoList,
+                    gidList,
+                    builder,
+                )
+                builder.setTitle(R.string.download_remove_dialog_title)
+                    .setPositiveButton(android.R.string.ok, helper)
+                    .show()
+            }
+            R.id.bulk_move -> {
+                val labelRawList = DownloadManager.labelList
+                val labelList: MutableList<String> = ArrayList(labelRawList.size + 1)
+                labelList.add(getString(R.string.default_download_label_name))
+                labelRawList.forEach {
+                    labelList.add(it.label.orEmpty())
                 }
-                // Start
-                2 -> {
-                    val intent = Intent(activity, DownloadService::class.java)
-                    intent.action = DownloadService.ACTION_START_RANGE
-                    intent.putExtra(DownloadService.KEY_GID_LIST, gidList)
-                    ContextCompat.startForegroundService(activity, intent)
-                    // Cancel check mode
-                    recyclerView.outOfCustomChoiceMode()
-                }
-                // Stop
-                3 -> {
-                    // DownloadManager Actions
-                    DownloadManager.stopRangeDownload(gidList!!)
-                    // Cancel check mode
-                    recyclerView.outOfCustomChoiceMode()
-                }
-                // Delete
-                4 -> {
-                    val builder = CheckBoxDialogBuilder(
-                        context,
-                        getString(R.string.download_remove_dialog_message_2, gidList!!.size),
-                        getString(R.string.download_remove_dialog_check_text),
-                        Settings.removeImageFiles,
-                    )
-                    val helper = DeleteRangeDialogHelper(
-                        downloadInfoList!!,
-                        gidList,
-                        builder,
-                    )
-                    builder.setTitle(R.string.download_remove_dialog_title)
-                        .setPositiveButton(android.R.string.ok, helper)
-                        .show()
-                }
-                // Move
-                5 -> {
-                    val labelRawList = DownloadManager.labelList
-                    val labelList: MutableList<String> = ArrayList(labelRawList.size + 1)
-                    labelList.add(getString(R.string.default_download_label_name))
-                    labelRawList.forEach {
-                        labelList.add(it.label!!)
-                    }
-                    val labels = labelList.toTypedArray()
-                    val helper = MoveDialogHelper(labels, downloadInfoList!!)
-                    AlertDialog.Builder(context)
-                        .setTitle(R.string.download_move_dialog_title)
-                        .setItems(labels, helper)
-                        .show()
-                }
+                val labels = labelList.toTypedArray()
+                val helper = MoveDialogHelper(labels, downloadInfoList)
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.download_move_dialog_title)
+                    .setItems(labels, helper)
+                    .show()
             }
         }
     }
 
     override fun onAdd(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-        if (mList !== list) {
-            return
-        }
-        mAdapter?.notifyItemInserted(position)
-        updateView()
+        onReload()
     }
 
     override fun onUpdate(info: DownloadInfo, list: List<DownloadInfo>) {
-        if (null == mList) {
-            return
+        val rows = mList ?: return
+        val index = rowByGid[info.gid] ?: -1
+        val inGroup = when (mLabel) {
+            null -> true
+            getString(R.string.default_download_label_name) -> info.label == null
+            else -> mLabel == info.label
         }
-        val index = mList!!.indexOf(info)
-        if (index >= 0) {
-            mAdapter?.notifyItemChanged(index, PAYLOAD_STATE)
+        if ((index >= 0) != (inGroup && matches(info)) || (index >= 0 && rows[index] !== info)) {
+            onReload()
+        } else if (index >= 0) {
+            updateState(index, info)
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     override fun onUpdateAll() {
-        mAdapter?.notifyDataSetChanged()
+        if (mType == -1) mList?.forEachIndexed(::updateState) else onReload()
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     override fun onReload() {
-        mAdapter?.notifyDataSetChanged()
+        updateForLabel(keepShuffle = true)
         updateView()
+        onUpdateLabels()
     }
 
-    override fun onChange() {
-        lifecycleScope.launchUI {
-            mLabel = null
-            updateForLabel()
-            updateView()
-        }
-    }
+    override fun onChange() = onReload()
 
     override fun onRenameLabel(from: String, to: String) {
+        onUpdateLabels()
         if (!ObjectUtils.equal(mLabel, from)) {
             return
         }
         mLabel = to
-        updateForLabel()
+        updateForLabel(keepShuffle = true)
         updateView()
     }
 
     override fun onRemove(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-        if (mList !== list) {
-            return
-        }
-        mAdapter?.notifyItemRemoved(position)
-        updateView()
+        onReload()
     }
 
     override fun onUpdateLabels() {
-        // TODO
+        val adapter = mLabelAdapter ?: return
+        if (movingLabel) return
+        val previous = mLabels
+        val counts = labelCounts
+        initLabels()
+        val common = minOf(previous.size, mLabels.size)
+        if (previous.size > common) adapter.notifyItemRangeRemoved(common, previous.size - common)
+        if (mLabels.size > common) adapter.notifyItemRangeInserted(common, mLabels.size - common)
+        for (index in 0 until common) {
+            if (previous[index] != mLabels[index] || counts[index] != labelCounts[index]) {
+                adapter.notifyItemChanged(index)
+            }
+        }
     }
 
     private fun bindForState(holder: DownloadHolder, info: DownloadInfo) {
         val context = context ?: return
+        holder.updateActions(mRecyclerView?.isInCustomChoice == true)
         when (info.state) {
             DownloadInfo.STATE_NONE -> bindState(
                 holder,
@@ -753,11 +846,6 @@ class DownloadsScene :
             holder.stop.visibility = View.GONE
         }
         holder.state.text = state
-        if (mSort == 0 && mType == -1) {
-            holder.move.visibility = View.VISIBLE
-        } else {
-            holder.move.visibility = View.GONE
-        }
     }
 
     @SuppressLint("SetTextI18n")
@@ -817,6 +905,7 @@ class DownloadsScene :
             val holder = DownloadLabelHolder(mInflater.inflate(R.layout.item_drawer_list, parent, false))
             holder.itemView.setOnClickListener {
                 val index = holder.bindingAdapterPosition
+                if (index !in mLabels.indices || mRecyclerView?.isInCustomChoice == true) return@setOnClickListener
                 val label1: String? = if (index == 0) {
                     null
                 } else {
@@ -831,14 +920,16 @@ class DownloadsScene :
             }
             holder.itemView.setOnLongClickListener {
                 val index = holder.bindingAdapterPosition
-                if (index >= LABEL_OFFSET) {
+                if (index in LABEL_OFFSET until mLabels.size) {
+                    val label = mLabels[index]
+                    val original = DownloadManager.labelList.getOrNull(index - LABEL_OFFSET) ?: return@setOnLongClickListener false
                     val popupMenu = PopupMenu(requireContext(), holder.option)
                     popupMenu.inflate(R.menu.download_label_option)
                     popupMenu.show()
                     popupMenu.setOnMenuItemClickListener(
                         object : PopupMenu.OnMenuItemClickListener {
                             override fun onMenuItemClick(item: MenuItem): Boolean {
-                                val label = mLabels[index]
+                                if (original.label != label || DownloadManager.labelList.none { it === original }) return false
                                 when (item.itemId) {
                                     R.id.menu_label_rename -> {
                                         val builder = EditTextDialogBuilder(
@@ -853,14 +944,14 @@ class DownloadsScene :
                                         return true
                                     }
                                     R.id.menu_label_remove -> {
-                                        AlertDialog.Builder(requireContext())
+                                        MaterialAlertDialogBuilder(requireContext())
                                             .setTitle(R.string.delete_label_title)
                                             .setMessage(getString(R.string.delete_label_message, label))
                                             .setPositiveButton(R.string.delete) { _: DialogInterface?, _: Int ->
                                                 // DownloadManager Actions
-                                                DownloadManager.deleteLabel(label)
-                                                mLabels.removeAt(index)
-                                                notifyItemRemoved(index)
+                                                if (original.label == label && DownloadManager.labelList.any { it === original }) {
+                                                    DownloadManager.deleteLabel(label)
+                                                }
                                             }
                                             .setNegativeButton(android.R.string.cancel, null)
                                             .show()
@@ -879,24 +970,7 @@ class DownloadsScene :
 
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: DownloadLabelHolder, position: Int) {
-            val index = holder.bindingAdapterPosition
-            val label = mLabels[index]
-            val list = when (position) {
-                0 -> {
-                    DownloadManager.allDownloadInfoList
-                }
-                1 -> {
-                    DownloadManager.defaultDownloadInfoList
-                }
-                else -> {
-                    DownloadManager.getLabelDownloadInfoList(label)
-                }
-            }
-            if (list != null) {
-                holder.label.text = label + " [" + list.size + "]"
-            } else {
-                holder.label.text = label
-            }
+            holder.label.text = "${mLabels[position]} [${labelCounts[position]}]"
             if (position < LABEL_OFFSET) {
                 holder.option.visibility = View.GONE
             } else {
@@ -904,9 +978,23 @@ class DownloadsScene :
             }
         }
 
-        override fun getItemId(position: Int): Long = (if (position < LABEL_OFFSET) position else mLabels[position].hashCode()).toLong()
-
         override fun getItemCount(): Int = mLabels.size
+    }
+
+    // A state change can remove a checked row while a confirmation dialog is open.
+    private fun confirmSelection(expected: List<DownloadInfo>): Boolean {
+        val recycler = mRecyclerView ?: return false
+        val checked = recycler.checkedItemPositions ?: return false
+        val current = mList ?: return false
+        val selected = buildSet {
+            for (i in 0 until checked.size) {
+                if (checked.valueAt(i)) current.getOrNull(checked.keyAt(i))?.let { add(it) }
+            }
+        }
+        if (recycler.isInCustomChoice && selected.size == expected.size && selected.containsAll(expected) &&
+            expected.all { DownloadManager.getDownloadInfo(it.gid) === it && matches(it) }) return true
+        showTip(R.string.download_selection_changed, LENGTH_SHORT)
+        return false
     }
 
     private inner class DeleteRangeDialogHelper(
@@ -915,7 +1003,7 @@ class DownloadsScene :
         private val mBuilder: CheckBoxDialogBuilder,
     ) : DialogInterface.OnClickListener {
         override fun onClick(dialog: DialogInterface, which: Int) {
-            if (which != DialogInterface.BUTTON_POSITIVE) {
+            if (which != DialogInterface.BUTTON_POSITIVE || !confirmSelection(mDownloadInfoList)) {
                 return
             }
 
@@ -953,10 +1041,13 @@ class DownloadsScene :
         private val mLabels: Array<String>,
         private val mDownloadInfoList: List<DownloadInfo>,
     ) : DialogInterface.OnClickListener {
-        @SuppressLint("NotifyDataSetChanged")
         override fun onClick(dialog: DialogInterface, which: Int) {
             // Cancel check mode
-            context ?: return
+            if (!confirmSelection(mDownloadInfoList)) return
+            if (which !in mLabels.indices || mLabels.drop(1) != DownloadManager.labelList.map { it.label }) {
+                showTip(R.string.download_selection_changed, LENGTH_SHORT)
+                return
+            }
             if (null != mRecyclerView) {
                 mRecyclerView!!.outOfCustomChoiceMode()
             }
@@ -967,7 +1058,6 @@ class DownloadsScene :
             }
             // DownloadManager Actions
             DownloadManager.changeLabel(mDownloadInfoList, label)
-            mLabelAdapter?.notifyDataSetChanged()
         }
     }
 
@@ -990,24 +1080,46 @@ class DownloadsScene :
         val speed: TextView = itemView.findViewById(R.id.speed)
 
         init {
-            // TODO cancel on click listener when select items
             thumb.setOnClickListener(this)
             start.setOnClickListener(this)
             stop.setOnClickListener(this)
             move.setOnTouchListener(this)
+            fun reorder(label: Int, delta: Int) {
+                ViewCompat.addAccessibilityAction(move, getString(label)) { _, _ ->
+                    val index = bindingAdapterPosition
+                    if (index < 0 || mList?.getOrNull(index)?.gid != itemId) false
+                    else DownloadItemTouchHelperCallback().moveItem(index, index + delta)
+                }
+            }
+            reorder(R.string.download_move_up, -1)
+            reorder(R.string.download_move_down, 1)
+        }
+
+        fun updateActions(choosing: Boolean) {
+            move.visibility = if (!choosing && mSort == 0 && !filtered) View.VISIBLE else View.GONE
+            // During selection the row and all of its children toggle the same item.
+            val importance = if (choosing) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            thumb.importantForAccessibility = importance
+            start.importantForAccessibility = importance
+            stop.importantForAccessibility = importance
         }
 
         override fun onClick(v: View) {
             val context = context
             val activity: Activity? = mainActivity
             val recyclerView = mRecyclerView
-            if (null == context || null == activity || null == recyclerView || recyclerView.isInCustomChoice) {
+            if (null == context || null == activity || null == recyclerView) {
                 return
             }
             val list = mList ?: return
             val size = list.size
             val index = recyclerView.getChildAdapterPosition(itemView)
             if (index < 0 || index >= size) {
+                return
+            }
+            if (list[index].gid != itemId) return
+            if (recyclerView.isInCustomChoice) {
+                recyclerView.toggleItemChecked(index)
                 return
             }
             if (thumb === v) {
@@ -1032,8 +1144,10 @@ class DownloadsScene :
         }
 
         override fun onTouch(v: View, event: MotionEvent): Boolean {
+            if (filtered || mSort != 0 || mRecyclerView?.isInCustomChoice != false) return false
             if (mItemTouchHelper != null && event.action == MotionEvent.ACTION_DOWN) {
                 mItemTouchHelper!!.startDrag(this)
+                return true
             }
             return false
         }
@@ -1068,27 +1182,28 @@ class DownloadsScene :
             return holder
         }
 
+        override fun onViewAttachedToWindow(holder: DownloadHolder) {
+            holder.thumb.startCover((mRecyclerView?.scrollState ?: RecyclerView.SCROLL_STATE_IDLE) != RecyclerView.SCROLL_STATE_IDLE)
+        }
+
+        override fun onViewDetachedFromWindow(holder: DownloadHolder) {
+            holder.thumb.stopCover()
+        }
+
+        override fun onViewRecycled(holder: DownloadHolder) {
+            holder.thumb.clearImage()
+        }
+
         override fun onBindViewHolder(holder: DownloadHolder, position: Int) {
-            if (mList == null) {
-                return
-            }
-            val info = mList!![holder.bindingAdapterPosition]
-            info.thumb?.let {
-                holder.thumb.load(
-                    getThumbKey(info.gid),
-                    encodeMagicRequest(info),
-                    hardware = false,
-                )
-            }
+            val info = mList?.get(position) ?: return holder.thumb.clearImage()
+            val flinging = (mRecyclerView?.scrollState ?: RecyclerView.SCROLL_STATE_IDLE) != RecyclerView.SCROLL_STATE_IDLE
+            // Preserve the local .thumb lookup and manual long-press retry policy.
+            val url = info.thumbUrl
+            holder.thumb.bindCover(getThumbKey(info.gid, url), url?.let { encodeMagicRequest(info) }, flinging, autoRetry = false)
             holder.title.text = EhUtils.getSuitableTitle(info)
             holder.uploader.text = info.uploader
             holder.rating.rating = info.rating
-            val category = holder.category
-            val newCategoryText = EhUtils.getCategory(info.category)
-            if (!newCategoryText.contentEquals(category.text)) {
-                category.text = newCategoryText
-                category.setBackgroundColor(EhUtils.getCategoryColor(info.category))
-            }
+            holder.category.bindCategoryBadge(info.category)
             bindForState(holder, info)
 
             // Update transition name
@@ -1099,6 +1214,7 @@ class DownloadsScene :
             holder.itemView.setOnClickListener {
                 if (mainActivity != null && mRecyclerView != null && mList != null) {
                     val index = holder.bindingAdapterPosition
+                    if (index !in mList!!.indices) return@setOnClickListener
                     if (mRecyclerView!!.isInCustomChoice) {
                         mRecyclerView!!.toggleItemChecked(index)
                     } else {
@@ -1112,7 +1228,7 @@ class DownloadsScene :
                 }
             }
             holder.itemView.setOnLongClickListener {
-                if (mRecyclerView != null) {
+                if (mRecyclerView != null && holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
                     if (!mRecyclerView!!.isInCustomChoice) {
                         mRecyclerView!!.intoCustomChoiceMode()
                     }
@@ -1140,21 +1256,29 @@ class DownloadsScene :
 
     private inner class DownloadChoiceListener : CustomChoiceListener {
         override fun onIntoCustomChoice(view: EasyRecyclerView) {
-            if (mFabLayout != null) {
-                mFabLayout!!.isExpanded = true
-            }
+            updateActions(view, true)
+            this@DownloadsScene.view?.findViewById<View>(R.id.clear_filters)?.isEnabled = false
+            this@DownloadsScene.view?.findViewById<View>(R.id.filter_summary)?.isEnabled = false
+            bulkBar?.show(view.checkedItemCount)
             // Lock drawer
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
 
         override fun onOutOfCustomChoice(view: EasyRecyclerView) {
-            if (mFabLayout != null) {
-                mFabLayout!!.isExpanded = false
-            }
+            updateActions(view, false)
+            this@DownloadsScene.view?.findViewById<View>(R.id.clear_filters)?.isEnabled = true
+            this@DownloadsScene.view?.findViewById<View>(R.id.filter_summary)?.isEnabled = true
+            bulkBar?.hide()
             // Unlock drawer
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
+        }
+
+        private fun updateActions(view: EasyRecyclerView, choosing: Boolean) {
+            for (i in 0 until view.childCount) {
+                (view.getChildViewHolder(view.getChildAt(i)) as? DownloadHolder)?.updateActions(choosing)
+            }
         }
 
         override fun onItemCheckedStateChanged(
@@ -1165,6 +1289,8 @@ class DownloadsScene :
         ) {
             if (view.checkedItemCount == 0) {
                 view.outOfCustomChoiceMode()
+            } else {
+                bulkBar?.update(view.checkedItemCount)
             }
         }
     }
@@ -1179,7 +1305,6 @@ class DownloadsScene :
             button.setOnClickListener(this)
         }
 
-        @SuppressLint("NotifyDataSetChanged")
         override fun onClick(v: View) {
             context ?: return
             val text = mBuilder.text
@@ -1194,10 +1319,6 @@ class DownloadsScene :
                 mDialog.dismiss()
                 // DownloadManager Actions
                 DownloadManager.renameLabel(mOriginalLabel!!, text)
-                if (mLabelAdapter != null) {
-                    initLabels()
-                    mLabelAdapter!!.notifyDataSetChanged()
-                }
             }
         }
     }
@@ -1225,8 +1346,6 @@ class DownloadsScene :
                 mDialog.dismiss()
                 // DownloadManager Actions
                 DownloadManager.addLabel(text)
-                initLabels()
-                mLabelAdapter?.notifyItemInserted(mLabels.size - 1)
             }
         }
     }
@@ -1256,14 +1375,18 @@ class DownloadsScene :
         ): Boolean {
             val fromPosition = viewHolder.bindingAdapterPosition
             val toPosition = target.bindingAdapterPosition
-            if (fromPosition == toPosition || toPosition < LABEL_OFFSET) {
+            if (fromPosition == toPosition || fromPosition !in LABEL_OFFSET until mLabels.size || toPosition !in LABEL_OFFSET until mLabels.size) {
                 return false
             }
             // DownloadManager Actions
-            DownloadManager.moveLabel(fromPosition - LABEL_OFFSET, toPosition - LABEL_OFFSET)
-            val item = mLabels.removeAt(fromPosition)
-            mLabels.add(toPosition, item)
-            mLabelAdapter?.notifyItemMoved(fromPosition, toPosition)
+            movingLabel = true
+            try {
+                DownloadManager.moveLabel(fromPosition - LABEL_OFFSET, toPosition - LABEL_OFFSET)
+                initLabels()
+                mLabelAdapter?.notifyItemMoved(fromPosition, toPosition)
+            } finally {
+                movingLabel = false
+            }
             return true
         }
 
@@ -1275,7 +1398,7 @@ class DownloadsScene :
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
         ): Int = makeMovementFlags(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            if (filtered || mSort != 0 || mRecyclerView?.isInCustomChoice == true) 0 else ItemTouchHelper.UP or ItemTouchHelper.DOWN,
             0,
         )
 
@@ -1286,9 +1409,14 @@ class DownloadsScene :
             viewHolder: RecyclerView.ViewHolder,
             target: RecyclerView.ViewHolder,
         ): Boolean {
-            val fromPosition = viewHolder.bindingAdapterPosition
-            val toPosition = target.bindingAdapterPosition
-            if (fromPosition == toPosition) {
+            return moveItem(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
+        }
+
+        fun moveItem(fromPosition: Int, toPosition: Int): Boolean {
+            val list = mList ?: return false
+            if (fromPosition !in list.indices || toPosition !in list.indices) return false
+            if (filtered || mSort != 0 || mRecyclerView?.isInCustomChoice == true ||
+                fromPosition < 0 || toPosition < 0 || fromPosition == toPosition) {
                 return false
             }
             // DownloadManager Actions
@@ -1303,6 +1431,9 @@ class DownloadsScene :
                     DownloadManager.moveDownload(mLabel, fromPosition, toPosition)
                 }
             }
+            list.add(toPosition, list.removeAt(fromPosition))
+            rowStates.add(toPosition, rowStates.removeAt(fromPosition))
+            for (i in minOf(fromPosition, toPosition)..maxOf(fromPosition, toPosition)) rowByGid[list[i].gid] = i
             mAdapter?.notifyItemMoved(fromPosition, toPosition)
             return true
         }
@@ -1317,6 +1448,8 @@ class DownloadsScene :
         private val PATTERN_AUTHOR = Regex("^(?:\\([^\\[\\]()]+\\))?\\s*\\[([^\\[\\]]+)]")
         private val PATTERN_NAME = Regex("^(?:\\([^\\[\\]()]+\\))?\\s*(?:\\[[^\\[\\]]+])?\\s*(.+)")
         private const val KEY_LABEL = "label"
+        private const val KEY_QUERY = "download_query"
+        private const val KEY_STATE = "download_state"
         private const val LABEL_OFFSET = 2
         private const val PAYLOAD_STATE = 0
 
@@ -1328,6 +1461,18 @@ class DownloadsScene :
         private fun getName(title: String): String {
             val matcher = PATTERN_NAME.find(title) ?: return title
             return matcher.groupValues[1].trim { it <= ' ' }
+        }
+    }
+}
+
+internal fun downloadTargets(action: Int, all: List<DownloadInfo>, visible: List<DownloadInfo>): List<DownloadInfo> {
+    val scope = if (action == R.id.action_start_all_reversed) visible.asReversed() else all
+    return scope.filter {
+        when (action) {
+            R.id.action_reset_reading_progress -> true
+            R.id.action_stop_all -> it.state == DownloadInfo.STATE_WAIT || it.state == DownloadInfo.STATE_DOWNLOAD
+            R.id.action_start_all, R.id.action_start_all_reversed -> it.state == DownloadInfo.STATE_NONE || it.state == DownloadInfo.STATE_FAILED
+            else -> false
         }
     }
 }

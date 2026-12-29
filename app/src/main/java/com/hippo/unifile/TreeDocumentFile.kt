@@ -18,6 +18,7 @@ package com.hippo.unifile
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.util.Log
 import android.webkit.MimeTypeMap
 
@@ -140,7 +141,9 @@ internal class TreeDocumentFile : UniFile {
         }
         val parent = parentFile
         return if (parent != null && parent.ensureDir() && mFilename != null) {
-            parent.createDirectory(mFilename!!) != null
+            val created = parent.createDirectory(mFilename!!) ?: return false
+            uri = created.uri
+            true
         } else {
             false
         }
@@ -154,13 +157,16 @@ internal class TreeDocumentFile : UniFile {
         }
         val parent = parentFile
         return if (parent != null && parent.ensureDir() && mFilename != null) {
-            parent.createFile(mFilename!!) != null
+            val created = parent.createFile(mFilename!!) ?: return false
+            uri = created.uri
+            true
         } else {
             false
         }
     }
 
     override fun subFile(displayName: String): UniFile {
+        findFile(displayName)?.let { return it }
         val childUri = DocumentsContractApi21.buildChildUri(uri, displayName)
         return TreeDocumentFile(this, mContext, childUri, displayName)
     }
@@ -200,25 +206,42 @@ internal class TreeDocumentFile : UniFile {
         return results.toTypedArray<UniFile>()
     }
 
-    override fun findFile(displayName: String): UniFile? {
-        val childUri = DocumentsContractApi21.buildChildUri(uri, displayName)
-        return if (DocumentsContractApi19.exists(mContext, childUri)) {
-            TreeDocumentFile(
-                this,
-                mContext,
-                childUri,
-                displayName,
-            )
-        } else {
-            null
+    // IDs are opaque. A failed listing or duplicate name must not mean "safe to replace".
+    internal fun lookup(displayName: String): TreeDocumentFile? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getDocumentId(uri))
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        var match: TreeDocumentFile? = null
+        requireNotNull(mContext.contentResolver.query(children, columns, null, null, null)).use { rows ->
+            check(!rows.extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+            check(rows.extras.getString(DocumentsContract.EXTRA_ERROR) == null)
+            while (rows.moveToNext()) {
+                if (rows.getString(1) == displayName) {
+                    check(match == null) { "Ambiguous document name" }
+                    val child = DocumentsContract.buildDocumentUriUsingTree(uri, rows.getString(0))
+                    match = TreeDocumentFile(this, mContext, child, displayName)
+                }
+            }
         }
+        return match
+    }
+
+    override fun findFile(displayName: String): UniFile? = try {
+        if (uri.authority == "com.android.externalstorage.documents") {
+            val child = DocumentsContractApi21.buildChildUri(uri, displayName)
+            if (DocumentsContractApi19.exists(mContext, child)) TreeDocumentFile(this, mContext, child, displayName) else null
+        } else {
+            lookup(displayName)
+        }
+    } catch (_: Exception) {
+        null
     }
 
     override fun renameTo(displayName: String): Boolean {
         val result = DocumentsContractApi21.renameTo(mContext, uri, displayName)
         return if (result != null) {
             uri = result
-            true
+            mFilename = displayName
+            name == displayName
         } else {
             false
         }

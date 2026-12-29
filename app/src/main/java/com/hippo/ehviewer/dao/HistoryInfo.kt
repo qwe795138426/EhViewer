@@ -29,6 +29,13 @@ class HistoryInfo() : BaseGalleryInfo() {
     @ColumnInfo(name = "TIME")
     var time: Long = 0
 
+    // One-based. Zero distinguishes a detail visit from actually viewing the first page.
+    @ColumnInfo(name = "READ_PAGE", defaultValue = "0")
+    var readPage: Int = 0
+
+    @ColumnInfo(name = "READ_TOTAL", defaultValue = "0")
+    var readTotal: Int = 0
+
     // Trick: Use MODE for favoriteSlot
     @ColumnInfo(name = "MODE")
     var favoriteSlotBackingField: Int = 0

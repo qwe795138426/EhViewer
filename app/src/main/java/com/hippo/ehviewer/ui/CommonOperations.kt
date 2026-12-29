@@ -28,8 +28,12 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhClient
+import com.hippo.ehviewer.client.EhEngine
+import com.hippo.ehviewer.client.EhFilter
 import com.hippo.ehviewer.client.EhRequest
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.dao.Filter
+import com.hippo.ehviewer.dao.LocalFavoriteInfo
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.ui.scene.BaseScene
@@ -40,6 +44,36 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object CommonOperations {
+    fun addFilter(scene: BaseScene, filter: Filter, onAdded: () -> Unit = {}) {
+        val view = scene.view
+        LocalActions.submit({ EhFilter.addFilter(filter) }) { result ->
+            if (view == null || view !== scene.view) return@submit
+            when (result.getOrNull()) {
+                null -> scene.showTip(R.string.filter_save_failed, BaseScene.LENGTH_LONG)
+                false -> scene.showTip(R.string.label_text_exist, BaseScene.LENGTH_SHORT)
+                true -> {
+                    onAdded()
+                    scene.showTip(R.string.filter_added, BaseScene.LENGTH_SHORT)
+                }
+            }
+        }
+    }
+
+    private fun editLocal(info: GalleryInfo, add: Boolean, listener: EhClient.Callback<Unit>) {
+        val row = LocalFavoriteInfo(info).apply { time = System.currentTimeMillis() }
+        val cloudSlot = info.favoriteSlot.takeIf { it >= 0 }
+        LocalActions.submit({ EhDB.editLocalFavorites(listOf(row), add, cloudSlot) }) { result ->
+            result.exceptionOrNull()?.let {
+                listener.onFailure(it as? Exception ?: Exception(it))
+                return@submit
+            }
+            // Local membership is independent of the cloud icon, name and collection.
+            info.updateLocalFavorite(add)
+            favouriteStatusRouter.publish(row.gid) { it.updateLocalFavorite(add) }
+            listener.onSuccess(Unit)
+        }
+    }
+
     private fun doAddToFavorites(
         activity: Activity,
         galleryInfo: GalleryInfo,
@@ -62,10 +96,7 @@ object CommonOperations {
         foreEdit: Boolean,
     ) {
         when (slot) {
-            -1 -> {
-                EhDB.putLocalFavorites(galleryInfo)
-                listener.onSuccess(Unit)
-            }
+            -1 -> editLocal(galleryInfo, true, listener)
             in 0..9 -> {
                 if (!foreEdit && Settings.neverAddFavNotes) {
                     doAddToFavorites(activity, galleryInfo, slot, "", listener)
@@ -90,7 +121,7 @@ object CommonOperations {
                 }
             }
             else -> {
-                listener.onFailure(Exception()) // TODO Add text
+                listener.onFailure(IllegalArgumentException(activity.getString(R.string.add_to_favorite_failure)))
             }
         }
     }
@@ -110,7 +141,7 @@ object CommonOperations {
                 activity,
                 galleryInfo,
                 slot,
-                DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, slot),
+                if (slot == -1) listener else DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, slot),
                 false,
             )
         } else {
@@ -124,7 +155,7 @@ object CommonOperations {
                         activity,
                         galleryInfo,
                         slot1,
-                        DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, slot1),
+                        if (slot1 == -1) listener else DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, slot1),
                         foreSelect,
                     )
                     if (builder?.isChecked == true) {
@@ -146,19 +177,27 @@ object CommonOperations {
         activity: Activity?,
         galleryInfo: GalleryInfo,
         listener: EhClient.Callback<Unit>,
-        isLocal: Boolean = false,
+        isLocal: Boolean = galleryInfo.favoriteSlot == -1,
     ) {
-        EhDB.removeLocalFavorites(galleryInfo.gid)
         if (isLocal) {
-            EhDB.updateHistoryFavSlot(galleryInfo.gid, -2)
-            listener.onSuccess(Unit)
+            editLocal(galleryInfo, false, listener)
         } else {
             val request = EhRequest()
-            request.setMethod(EhClient.METHOD_ADD_FAVORITES)
-            request.setArgs(galleryInfo.gid, galleryInfo.token, -1, "")
-            request.setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -2))
+            request.setMethod(EhClient.METHOD_REMOVE_FAVORITES)
+            request.setArgs(galleryInfo.gid, galleryInfo.token, galleryInfo.favoriteSlot)
+            request.setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -1))
             request.enqueue(activity!!)
         }
+    }
+
+    private class CloudFailure(val messageId: Int, cause: Throwable) : Exception(cause)
+
+    fun removalFailure(e: Exception) = (e as? CloudFailure)?.messageId ?: R.string.remove_from_favorite_failure
+
+    fun removalSuccess(info: GalleryInfo?) = if (info?.favoriteSlot == -1) {
+        R.string.cloud_removed_local_kept
+    } else {
+        R.string.remove_from_favorite_success
     }
 
     fun startDownload(activity: MainActivity, galleryInfo: GalleryInfo, forceDefault: Boolean) {
@@ -275,15 +314,25 @@ object CommonOperations {
         private val slot: Int,
     ) : EhClient.Callback<Unit> {
         override fun onSuccess(result: Unit) {
-            EhDB.updateHistoryFavSlot(info.gid, slot)
-            info.favoriteName = newFavoriteName
-            info.favoriteSlot = slot
-            delegate.onSuccess(result)
-            favouriteStatusRouter.modifyFavourites(info.gid, slot)
+            val gid = info.gid
+            // Read local membership at commit time, after cloud confirmation.
+            LocalActions.submit({ EhDB.applyCloudFavorites(setOf(gid), slot).getValue(gid) }) { saved ->
+                saved.fold({ effective ->
+                    info.updateFavorite(effective, newFavoriteName)
+                    favouriteStatusRouter.modifyFavourites(gid, effective, newFavoriteName)
+                    delegate.onSuccess(result)
+                }, { error ->
+                    delegate.onFailure(CloudFailure(R.string.cloud_batch_sync_error, error))
+                })
+            }
         }
 
         override fun onFailure(e: Exception) {
-            delegate.onFailure(e)
+            if (slot == -1 && e !is EhEngine.FavoriteStillPresent) {
+                delegate.onFailure(CloudFailure(R.string.cloud_remove_unconfirmed, e))
+            } else {
+                delegate.onFailure(e)
+            }
         }
 
         override fun onCancel() {

@@ -1,0 +1,20 @@
+<resources>
+    <string name="zh_browse_group">浏览与阅读</string>
+    <string name="zh_manage_group">隐私与维护</string>
+    <string name="zh_eh_hint">站点、主题、列表显示与标签</string>
+    <string name="zh_read_hint">翻页、双页、缩放与屏幕显示</string>
+    <string name="zh_download_hint">存储位置、智能预载与弱网设置</string>
+    <string name="zh_privacy_hint">应用锁、阅读标记与搜索记录</string>
+    <string name="zh_advanced_hint">语言、网络、缓存与数据备份</string>
+    <string name="zh_general_group">语言与链接</string>
+    <string name="zh_network_group">网络与缓存</string>
+    <string name="zh_backup_group">备份与恢复</string>
+    <string name="zh_logs_group">诊断日志</string>
+    <string name="zh_storage_group">存储位置</string>
+    <string name="zh_transfer_group">传输与预载</string>
+    <string name="zh_files_group">文件维护</string>
+    <string name="zh_clear_history_failed">清空搜索记录失败，请重试。</string>
+    <string name="zh_search_scope">搜索方式</string>
+    <string name="zh_scope_help">查看搜索方式说明</string>
+    <string name="zh_delete_query">从搜索记录中删除“%1$s”</string>
+</resources>

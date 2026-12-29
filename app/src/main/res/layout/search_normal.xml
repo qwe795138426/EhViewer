@@ -16,88 +16,80 @@
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical">
+
+    <TextView
+        style="@style/SearchFormNote"
+        android:text="@string/search_categories_hint" />
 
     <com.hippo.ehviewer.widget.CategoryTable
         android:id="@+id/search_category_table"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="@dimen/search_item_interval" />
-
-    <com.hippo.widget.RadioGridGroup
-        android:id="@+id/normal_search_mode"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:checkedButton="@+id/search_normal_search"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/search_item_interval"
-        app:columnCount="2">
-
-        <com.google.android.material.radiobutton.MaterialRadioButton
-            android:id="@+id/search_normal_search"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_normal_search" />
-
-        <com.google.android.material.radiobutton.MaterialRadioButton
-            android:id="@+id/search_subscription_search"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_subscription_search" />
-
-        <com.google.android.material.radiobutton.MaterialRadioButton
-            android:id="@+id/search_specify_uploader"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_specify_uploader" />
-
-        <com.google.android.material.radiobutton.MaterialRadioButton
-            android:id="@+id/search_specify_tag"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_specify_tag" />
-
-    </com.hippo.widget.RadioGridGroup>
+        android:layout_height="wrap_content" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical">
 
-        <ImageView
-            android:id="@+id/normal_search_mode_help"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_gravity="center"
-            android:background="?selectableItemBackgroundBorderless"
-            android:padding="6dp"
-            app:srcCompat="@drawable/v_help_circle_x24"
-            tools:ignore="ContentDescription" />
-
-        <Space
+        <TextView
+            style="@style/SectionHeading"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:text="@string/zh_search_scope" />
 
-        <Switch
-            android:id="@+id/search_enable_advance"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:minWidth="36dp"
-            android:minHeight="36dp"
-            android:text="@string/search_enable_advance" />
-
+        <ImageButton
+            android:id="@+id/normal_search_mode_help"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/zh_scope_help"
+            android:padding="12dp"
+            app:srcCompat="@drawable/v_help_circle_x24"
+            app:tint="@color/action_ink" />
     </LinearLayout>
+
+    <com.hippo.widget.RadioGridGroup
+        android:id="@+id/normal_search_mode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checkedButton="@+id/search_normal_search"
+        app:columnCount="2"
+        app:itemMargin="4dp">
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@id/search_normal_search"
+            style="@style/SearchFormOption"
+            android:text="@string/search_normal_search" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/search_subscription_search"
+            style="@style/SearchFormOption"
+            android:text="@string/search_subscription_search" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/search_specify_uploader"
+            style="@style/SearchFormOption"
+            android:text="@string/search_specify_uploader" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/search_specify_tag"
+            style="@style/SearchFormOption"
+            android:text="@string/search_specify_tag" />
+    </com.hippo.widget.RadioGridGroup>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="@color/surface_edge" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/search_enable_advance"
+        style="@style/ReaderPanelSwitch"
+        android:fontFamily="sans-serif-medium"
+        android:text="@string/search_enable_advance" />
 </LinearLayout>

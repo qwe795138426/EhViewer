@@ -13,157 +13,94 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
-<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <TextView
+        style="@style/SectionHeading"
+        android:text="@string/quick_rating_label" />
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/search_rating_choices"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:chipSpacingHorizontal="@dimen/search_choice_gap"
+        app:chipSpacingVertical="0dp"
+        app:selectionRequired="true"
+        app:singleSelection="true" />
+
+    <TextView
+        style="@style/QuickFilterLabel"
+        android:layout_marginBottom="4dp"
+        android:text="@string/key_pages" />
+
+    <TextView
+        style="@style/SearchFormNote"
+        android:text="@string/search_page_hint" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="@dimen/advance_search_table_item_margin">
+        android:baselineAligned="false">
 
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginRight="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sh" />
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/search_from_field"
+            style="@style/SearchPageField"
+            android:layout_marginEnd="6dp"
+            android:hint="@string/search_page_min">
 
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginLeft="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sto" />
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/search_page_from"
+                style="@style/SearchPageInput"
+                android:imeOptions="actionNext"
+                android:nextFocusForward="@+id/search_page_to" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/search_to_field"
+            style="@style/SearchPageField"
+            android:layout_marginStart="6dp"
+            android:hint="@string/search_page_max">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@id/search_page_to"
+                style="@style/SearchPageInput"
+                android:imeOptions="actionDone" />
+        </com.google.android.material.textfield.TextInputLayout>
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginVertical="@dimen/advance_search_table_item_margin">
+    <TextView
+        style="@style/QuickFilterLabel"
+        android:text="@string/search_gallery_options" />
 
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginRight="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sr" />
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/search_expunged"
+        style="@style/SearchFormOption"
+        android:text="@string/search_sh" />
 
-        <Spinner
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginLeft="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:entries="@array/search_min_rating" />
-    </LinearLayout>
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/search_torrents"
+        style="@style/SearchFormOption"
+        android:text="@string/search_sto" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginVertical="@dimen/advance_search_table_item_margin">
+    <TextView
+        style="@style/QuickFilterLabel"
+        android:text="@string/search_sf" />
 
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginRight="@dimen/advance_search_table_item_margin"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sp" />
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/search_ignore_language"
+        style="@style/SearchFormOption"
+        android:text="@string/search_sfl" />
 
-        <EditText
-            style="@style/FixedLineHeightEditText"
-            android:layout_width="64dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginHorizontal="@dimen/advance_search_table_item_margin"
-            android:imeOptions="actionNext"
-            android:inputType="number"
-            android:maxLines="1"
-            android:importantForAutofill="no" />
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/search_ignore_uploader"
+        style="@style/SearchFormOption"
+        android:text="@string/search_sfu" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginHorizontal="@dimen/advance_search_table_item_margin"
-            android:text="@string/search_sp_to"
-            android:textColor="?android:attr/textColorPrimary" />
-
-        <EditText
-            style="@style/FixedLineHeightEditText"
-            android:layout_width="64dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:paddingHorizontal="@dimen/advance_search_table_item_margin"
-            android:imeOptions="actionNone"
-            android:inputType="number"
-            android:maxLines="1"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginLeft="@dimen/advance_search_table_item_margin"
-            android:text="@string/search_sp_suffix"
-            android:textColor="?android:attr/textColorPrimary" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginVertical="@dimen/advance_search_table_item_margin">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:text="@string/search_sf"
-            android:textColor="?android:attr/textColorPrimary" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/advance_search_table_item_margin">
-
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginRight="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sfl" />
-
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginHorizontal="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sfu" />
-
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginLeft="@dimen/advance_search_table_item_margin"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="@string/search_sft" />
-    </LinearLayout>
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/search_ignore_tags"
+        style="@style/SearchFormOption"
+        android:text="@string/search_sft" />
 </merge>

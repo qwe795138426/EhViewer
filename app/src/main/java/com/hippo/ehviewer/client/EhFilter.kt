@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer.client
 
-import android.util.Log
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.dao.Filter
@@ -23,61 +22,38 @@ import java.util.Locale
 import java.util.regex.Pattern
 
 object EhFilter {
-    private val mTitleFilterList: MutableList<Filter> = ArrayList()
-    private val mUploaderFilterList: MutableList<Filter> = ArrayList()
-    private val mTagFilterList: MutableList<Filter> = ArrayList()
-    private val mTagNamespaceFilterList: MutableList<Filter> = ArrayList()
-    private val mCommenterFilterList: MutableList<Filter> = ArrayList()
-    private val mCommentFilterList: MutableList<Filter> = ArrayList()
-
     private const val MODE_TITLE = 0
     const val MODE_UPLOADER = 1
     const val MODE_TAG = 2
     private const val MODE_TAG_NAMESPACE = 3
     const val MODE_COMMENTER = 4
     private const val MODE_COMMENT = 5
-    private val TAG = EhFilter::class.java.simpleName
-
-    init {
-        val list = EhDB.allFilter
-        var i = 0
-        val n = list.size
-        while (i < n) {
-            val filter = list[i]
-            when (filter.mode) {
-                MODE_TITLE -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTitleFilterList.add(filter)
-                }
-                MODE_TAG -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTagFilterList.add(filter)
-                }
-                MODE_TAG_NAMESPACE -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTagNamespaceFilterList.add(filter)
-                }
-                MODE_UPLOADER -> mUploaderFilterList.add(filter)
-                MODE_COMMENTER -> mCommenterFilterList.add(filter)
-                MODE_COMMENT -> mCommentFilterList.add(filter)
-                else -> Log.d(TAG, "Unknown mode: " + filter.mode)
-            }
-            i++
+    // Only the parser or the local action queue initializes the rules. Never expose the live
+    // lists to RecyclerView: a background insert/delete can race layout and adapter positions.
+    private val groups by lazy {
+        val result = List(6) { mutableListOf<Filter>() }
+        for (filter in EhDB.allFilter) {
+            val group = result.getOrNull(filter.mode) ?: continue
+            group.add(normalize(filter))
         }
+        result
+    }
+    private val mTitleFilterList get() = groups[MODE_TITLE]
+    private val mUploaderFilterList get() = groups[MODE_UPLOADER]
+    private val mTagFilterList get() = groups[MODE_TAG]
+    private val mTagNamespaceFilterList get() = groups[MODE_TAG_NAMESPACE]
+    private val mCommenterFilterList get() = groups[MODE_COMMENTER]
+    private val mCommentFilterList get() = groups[MODE_COMMENT]
+
+    private fun normalize(filter: Filter): Filter {
+        if (filter.mode == MODE_TITLE || filter.mode == MODE_TAG || filter.mode == MODE_TAG_NAMESPACE) {
+            return filter.copy(text = filter.text!!.lowercase(Locale.getDefault()))
+        }
+        return filter
     }
 
-    val titleFilterList: List<Filter>
-        get() = mTitleFilterList
-    val uploaderFilterList: List<Filter>
-        get() = mUploaderFilterList
-    val tagFilterList: List<Filter>
-        get() = mTagFilterList
-    val tagNamespaceFilterList: List<Filter>
-        get() = mTagNamespaceFilterList
-    val commenterFilterList: List<Filter>
-        get() = mCommenterFilterList
-    val commentFilterList: List<Filter>
-        get() = mCommentFilterList
+    @Synchronized
+    fun snapshot(): List<List<Filter>> = groups.map { group -> group.map { it.copy() } }
 
     fun applyTranslation(filter: Filter): String? {
         var text = filter.text ?: return null
@@ -106,47 +82,26 @@ object EhFilter {
 
     @Synchronized
     fun addFilter(filter: Filter): Boolean {
-        // enable filter by default before it is added to database
+        val group = groups[filter.mode]
         filter.enable = true
         if (!EhDB.addFilter(filter)) return false
-        when (filter.mode) {
-            MODE_TITLE -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTitleFilterList.add(filter)
-            }
-            MODE_TAG -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTagFilterList.add(filter)
-            }
-            MODE_TAG_NAMESPACE -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTagNamespaceFilterList.add(filter)
-            }
-            MODE_UPLOADER -> mUploaderFilterList.add(filter)
-            MODE_COMMENTER -> mCommenterFilterList.add(filter)
-            MODE_COMMENT -> mCommentFilterList.add(filter)
-            else -> Log.d(TAG, "Unknown mode: " + filter.mode)
-        }
+        group.add(normalize(filter))
         return true
     }
 
     @Synchronized
     fun triggerFilter(filter: Filter) {
-        EhDB.triggerFilter(filter)
+        // Each tap toggles the latest committed value, even if several taps used the same row.
+        val current = groups[filter.mode].single { it.id == filter.id }
+        EhDB.triggerFilter(current)
     }
 
     @Synchronized
     fun deleteFilter(filter: Filter) {
-        EhDB.deleteFilter(filter)
-        when (filter.mode) {
-            MODE_TITLE -> mTitleFilterList.remove(filter)
-            MODE_TAG -> mTagFilterList.remove(filter)
-            MODE_TAG_NAMESPACE -> mTagNamespaceFilterList.remove(filter)
-            MODE_UPLOADER -> mUploaderFilterList.remove(filter)
-            MODE_COMMENTER -> mCommenterFilterList.remove(filter)
-            MODE_COMMENT -> mCommentFilterList.remove(filter)
-            else -> Log.d(TAG, "Unknown mode: " + filter.mode)
-        }
+        val group = groups[filter.mode]
+        val current = group.single { it.id == filter.id }
+        EhDB.deleteFilter(current)
+        group.remove(current)
     }
 
     @Synchronized

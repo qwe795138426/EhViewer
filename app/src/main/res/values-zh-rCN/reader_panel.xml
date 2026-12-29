@@ -1,0 +1,11 @@
+<resources>
+    <string name="link_later">暂不设置</string>
+    <string name="reader_tab_pages">排版</string>
+    <string name="reader_tab_screen">显示</string>
+    <string name="reader_tab_turns">翻页</string>
+    <string name="reader_timing_seconds">%1$d 秒</string>
+    <string name="reader_key_repeat">每 %1$d 次按键信号翻页</string>
+    <string name="reader_key_every">每次按键信号都翻页</string>
+    <string name="reader_spacing_dp">%1$d dp</string>
+    <string name="reader_hud">阅读信息</string>
+</resources>

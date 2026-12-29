@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer.ui.scene
 
-import android.graphics.Paint
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -25,17 +24,14 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.TextView.OnEditorActionListener
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhCookieStore
-import com.hippo.ehviewer.client.EhEngine
+import com.hippo.ehviewer.client.ProfileCheck
 import com.hippo.ehviewer.client.EhUrl
-import com.hippo.ehviewer.client.EhUtils
-import com.hippo.ehviewer.client.exception.CloudflareBypassException
-import com.hippo.network.StatusCodeException
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.getClipboardManager
 import com.hippo.util.getTextFromClipboard
@@ -56,7 +52,7 @@ class CookieSignInScene :
     private var mIpbMemberId: EditText? = null
     private var mIpbPassHash: EditText? = null
     private var mOk: View? = null
-    private var mFromClipboard: TextView? = null
+    private var mFromClipboard: View? = null
     private var mSignInJob: Job? = null
 
     override fun needShowLeftDrawer(): Boolean = false
@@ -74,14 +70,25 @@ class CookieSignInScene :
         mIpbPassHashLayout = ViewUtils.`$$`(loginForm, R.id.ipb_pass_hash_layout) as TextInputLayout
         mIpbPassHash = mIpbPassHashLayout!!.editText!!
         mOk = ViewUtils.`$$`(loginForm, R.id.ok)
-        mFromClipboard = ViewUtils.`$$`(loginForm, R.id.from_clipboard) as TextView
-        mFromClipboard!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
+        mFromClipboard = ViewUtils.`$$`(loginForm, R.id.from_clipboard)
         mIpbPassHash!!.setOnEditorActionListener(this)
         mOk!!.setOnClickListener(this)
         mFromClipboard!!.setOnClickListener(this)
         return view
+    }
+
+    override fun onPause() {
+        maskCredentials()
+        super.onPause()
+    }
+
+    // Use the field's own toggle so the eye icon and accessibility state stay in sync.
+    internal fun maskCredentials() {
+        for (field in listOfNotNull(mIpbMemberIdLayout, mIpbPassHashLayout)) {
+            if (field.editText?.transformationMethod !is android.text.method.PasswordTransformationMethod) {
+                field.findViewById<View>(com.google.android.material.R.id.text_input_end_icon)?.performClick()
+            }
+        }
     }
 
     override fun onDestroyView() {
@@ -132,26 +139,33 @@ class CookieSignInScene :
 
         if (memberId.isEmpty()) {
             memberIdLayout.error = getString(R.string.text_is_empty)
+            memberIdField.requestFocus()
             return
         } else {
             memberIdLayout.error = null
         }
         if (passHash.isEmpty()) {
             passHashLayout.error = getString(R.string.text_is_empty)
+            passHashField.requestFocus()
             return
         } else {
             passHashLayout.error = null
         }
+        maskCredentials()
         hideSoftInput()
         showProgress()
 
         mSignInJob = viewLifecycleOwner.lifecycleScope.launchIO {
-            EhUtils.signOut()
             val result = runCatching {
-                storeCookie(memberId, passHash)
-                EhEngine.getProfile().also {
-                    Settings.putDisplayName(it.displayName)
-                    Settings.putAvatar(it.avatar)
+                val candidate = candidateCookies(memberId, passHash)
+                ProfileCheck.verifyAndCommit(ProfileCheck.isolatedClient(candidate), { client ->
+                    ProfileCheck.verify(client, memberId)
+                }) { profile ->
+                    EhCookieStore.replaceVerifiedSession(candidate)
+                    Settings.putGallerySite(EhUrl.SITE_E)
+                    Settings.putSelectSite(true)
+                    Settings.putDisplayName(profile.displayName)
+                    Settings.putAvatar(profile.avatar)
                 }
             }
             withUIContext {
@@ -171,39 +185,23 @@ class CookieSignInScene :
     }
 
     private fun showResultErrorDialog(e: Throwable) {
-        val isCloudflareError = e.cause is CloudflareBypassException || (e is StatusCodeException && e.responseCode == 403)
-        val message = buildString {
-            append(ExceptionUtils.getReadableString(e))
-            append("\n\n")
-            append(getString(R.string.sign_in_failed_tip))
-            if (isCloudflareError) {
-                append("\n\n")
-                append(getString(R.string.sign_in_failed_tip_2))
-            }
-        }
-
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.sign_in_failed)
-            .setMessage(message)
+            .setMessage(ExceptionUtils.getReadableString(e) + "\n\n" + getString(R.string.sign_in_failed_tip))
             .setPositiveButton(R.string.get_it, null)
-            .apply {
-                if (isCloudflareError) {
-                    setNegativeButton(R.string.ignore) { _, _ -> ok() }
-                }
-            }
             .show()
     }
 
-    private suspend fun storeCookie(id: String, hash: String) {
+    private fun candidateCookies(id: String, hash: String): List<Cookie> {
         fun newCookie(name: String, value: String, domain: String): Cookie = Cookie.Builder().name(name).value(value)
-            .domain(domain).expiresAt(Long.MAX_VALUE).build()
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, EhUrl.DOMAIN_E))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, EhUrl.DOMAIN_EX))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, EhUrl.DOMAIN_E))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, EhUrl.DOMAIN_EX))
+            .domain(domain).secure().expiresAt(Long.MAX_VALUE).build()
+        return listOf(EhUrl.DOMAIN_E, EhUrl.DOMAIN_EX).flatMap { domain ->
+            listOf(newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, domain), newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, domain))
+        }
     }
 
     private fun fillCookiesFromClipboard() {
+        maskCredentials()
         val context = requireContext()
         fun showClipboardError() = showTip(R.string.from_clipboard_error, LENGTH_SHORT)
         hideSoftInput()

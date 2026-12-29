@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="search_form_margin">12dp</dimen>
+    <dimen name="search_choice_gap">6dp</dimen>
+    <dimen name="search_category_dot">8dp</dimen>
+    <string name="search_categories_hint">Include checked categories</string>
+    <string name="search_gallery_options">Gallery options</string>
+    <string name="search_page_min">Min</string>
+    <string name="search_page_max">Max</string>
+    <string name="search_page_hint">Leave either limit blank for an open range.</string>
+    <string name="search_page_invalid">Enter a positive whole number.</string>
+    <string name="search_image_hint">Choose an image to find galleries that contain it.</string>
+    <string name="search_image_preview">Selected image</string>
+
+    <style name="SearchPreviewShape">
+        <item name="cornerSize">@dimen/surface_radius</item>
+    </style>
+    <style name="SearchFormNote">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/gallery_meta</item>
+        <item name="android:layout_marginBottom">10dp</item>
+    </style>
+    <style name="SearchFormOption">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">15sp</item>
+        <item name="buttonTint">@color/search_control_tint</item>
+    </style>
+    <style name="SearchPageField" parent="PanelInput">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColorHint">@color/gallery_meta</item>
+    </style>
+    <style name="SearchPageInput" parent="FixedLineHeightEditText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:background">@null</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:inputType">number</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="textInputLayoutFocusedRectEnabled">true</item>
+    </style>
+</resources>

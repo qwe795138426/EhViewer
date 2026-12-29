@@ -50,6 +50,8 @@
   </h3>
 </div>
 
+**ZhViewer 个人版** · [产品定位、弱网设计与维护记录](docs/ZhViewer.md)
+
 # Description
 
 An EhViewer fork with classic Material Design 2 style

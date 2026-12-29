@@ -16,12 +16,30 @@
 
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <group android:checkableBehavior="single">
+    <group android:id="@+id/nav_personal" android:checkableBehavior="single">
         <item
             android:id="@+id/nav_homepage"
             android:icon="@drawable/v_homepage_black_x24"
             android:title="@string/homepage" />
 
+        <item
+            android:id="@+id/nav_history"
+            android:icon="@drawable/v_history_black_x24"
+            android:title="@string/history" />
+
+        <item
+            android:id="@+id/nav_favourite"
+            android:icon="@drawable/v_heart_x24"
+            android:title="@string/favourite" />
+
+        <item
+            android:id="@+id/nav_downloads"
+            android:icon="@drawable/v_download_x24"
+            android:title="@string/downloads" />
+
+    </group>
+
+    <group android:id="@+id/nav_discover" android:checkableBehavior="single">
         <item
             android:id="@+id/nav_subscription"
             android:icon="@drawable/v_eh_subscription_black_x24"
@@ -37,23 +55,12 @@
             android:icon="@drawable/ic_baseline_format_list_numbered_24"
             android:title="@string/toplist" />
 
-        <item
-            android:id="@+id/nav_favourite"
-            android:icon="@drawable/v_heart_x24"
-            android:title="@string/favourite" />
+    </group>
 
-        <item
-            android:id="@+id/nav_history"
-            android:icon="@drawable/v_history_black_x24"
-            android:title="@string/history" />
-
-        <item
-            android:id="@+id/nav_downloads"
-            android:icon="@drawable/v_download_x24"
-            android:title="@string/downloads" />
-
+    <group android:id="@+id/nav_tools" android:checkableBehavior="single">
         <item
             android:id="@+id/nav_settings"
+            android:checkable="false"
             android:icon="@drawable/v_settings_black_x24"
             android:title="@string/settings" />
 

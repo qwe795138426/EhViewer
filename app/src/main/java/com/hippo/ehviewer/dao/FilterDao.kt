@@ -21,21 +21,20 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
-import androidx.room.Update
 
 @Dao
 interface FilterDao : BasicDao<Filter> {
     @Query("SELECT * FROM `FILTER`")
     override fun list(): List<Filter>
 
-    @Update
-    fun update(filter: Filter)
+    @Query("UPDATE `FILTER` SET ENABLE = :enabled WHERE _id = :id")
+    fun setEnabled(id: Long, enabled: Boolean): Int
 
     @Insert
     override fun insert(t: Filter): Long
 
     @Delete
-    fun delete(filter: Filter)
+    fun delete(filter: Filter): Int
 
     @Query("SELECT * FROM `FILTER` WHERE TEXT = :text AND MODE = :mode")
     fun load(text: String, mode: Int): Filter?

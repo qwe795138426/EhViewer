@@ -34,7 +34,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 object EhCookieStore : CookieJar {
     private val cookieManager = CookieManager.getInstance()
     private val db: CookieDatabase = CookieDatabase(EhApplication.application, "okhttp3-cookie.db")
-    private val map: MutableMap<String, CookieSet> = db.allCookies
+    @Volatile private var map: MutableMap<String, CookieSet> = db.allCookies
     private val updateLock = Mutex()
     const val KEY_CLOUDFLARE = "cf_clearance"
     const val KEY_HATH_PERKS = "hath_perks"
@@ -75,8 +75,11 @@ object EhCookieStore : CookieJar {
         addCookie(deletedCookie)
     }
 
-    suspend fun addCookie(cookie: Cookie) {
+    suspend fun addCookie(cookie: Cookie) = addCookie(cookie, map)
+
+    private suspend fun addCookie(cookie: Cookie, owner: Map<String, CookieSet>) {
         updateLock.withLock {
+            if (owner !== map) return@withLock
             // For cookie database
             var toAdd: Cookie? = null
             var toUpdate: Cookie? = null
@@ -141,7 +144,8 @@ object EhCookieStore : CookieJar {
     fun getCookies(url: HttpUrl): List<Cookie> {
         val accepted: MutableList<Cookie> = ArrayList()
         val expired: MutableList<Cookie> = ArrayList()
-        for ((domain, cookieSet) in map) {
+        val snapshot = map
+        for ((domain, cookieSet) in snapshot) {
             if (domainMatch(url, domain)) {
                 cookieSet[url, accepted, expired]
             }
@@ -149,7 +153,7 @@ object EhCookieStore : CookieJar {
         for (cookie in expired) {
             if (cookie.persistent) {
                 launchIO {
-                    db.remove(cookie)
+                    updateLock.withLock { if (map === snapshot) db.remove(cookie) }
                 }
             }
         }
@@ -161,13 +165,20 @@ object EhCookieStore : CookieJar {
         return accepted
     }
 
-    /**
-     * Remove all cookies in this `CookieRepository`.
-     */
+    /** Commit the verified rows as one transaction before publishing the new in-memory set. */
+    internal suspend fun replaceVerifiedSession(cookies: List<Cookie>) {
+        val next = mutableMapOf<String, CookieSet>()
+        cookies.forEach { next.getOrPut(it.domain) { CookieSet() }.add(it) }
+        updateLock.withLock {
+            db.replaceSession(cookies)
+            map = next
+        }
+    }
+
     suspend fun clear() {
         updateLock.withLock {
-            map.clear()
             db.clear()
+            map = mutableMapOf()
         }
     }
 
@@ -303,10 +314,11 @@ object EhCookieStore : CookieJar {
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        val owner = map
         for (cookie in cookies) {
             // See https://github.com/Ehviewer-Overhauled/Ehviewer/issues/873
             if (cookie.name != KEY_UTMP) {
-                launchIO { addCookie(cookie) }
+                launchIO { addCookie(cookie, owner) }
             }
         }
     }

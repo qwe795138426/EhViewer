@@ -60,6 +60,9 @@ interface CookiesDao {
     @Query("SELECT * FROM OK_HTTP_3_COOKIE")
     fun list(): List<Cookie>
 
+    @Query("DELETE FROM OK_HTTP_3_COOKIE")
+    fun deleteAll()
+
     @Delete
     fun delete(cookie: Cookie)
 
@@ -97,14 +100,13 @@ internal class CookieDatabase(context: Context, name: String) {
     }
     private val db = Room.databaseBuilder(context, CookiesDatabase::class.java, name).build()
 
-    val allCookies by lazy {
+    val allCookies: MutableMap<String, CookieSet> get() =
         hashMapOf<String, CookieSet>().also { map ->
             cookiesList.map { it.toOkHttp3Cookie() }.forEach {
                 val set = map[it.domain] ?: CookieSet().apply { map[it.domain] = this }
                 set.add(it)
             }
         }
-    }
 
     private fun findCookieWithOkHttpCookies(cookie: OkHttpCookie): Cookie? = cookiesList.find { it.name == cookie.name && it.domain == cookie.domain && it.value == cookie.value }
 
@@ -126,6 +128,18 @@ internal class CookieDatabase(context: Context, name: String) {
         val origin = findCookieWithOkHttpCookies(cookie) ?: return
         db.cookiesDao().delete(origin)
         cookiesList.remove(origin)
+    }
+
+    fun replaceSession(cookies: List<OkHttpCookie>) {
+        val next = cookies.map { it.toCookie() }
+        val current = cookiesList
+        db.runInTransaction {
+            val dao = db.cookiesDao()
+            dao.deleteAll()
+            for (cookie in next) cookie.id = dao.insert(cookie)
+        }
+        current.clear()
+        current.addAll(next)
     }
 
     fun clear() {

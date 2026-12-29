@@ -1,0 +1,20 @@
+<resources>
+    <string name="zh_browse_group">Browsing and reading</string>
+    <string name="zh_manage_group">Privacy and maintenance</string>
+    <string name="zh_eh_hint">Site, appearance, gallery lists and tags</string>
+    <string name="zh_read_hint">Page turns, spreads, scaling and screen controls</string>
+    <string name="zh_download_hint">Storage, smart preload and weak-network settings</string>
+    <string name="zh_privacy_hint">App lock, reading marks and search history</string>
+    <string name="zh_advanced_hint">Language, network, cache and data backup</string>
+    <string name="zh_general_group">Language and links</string>
+    <string name="zh_network_group">Network and cache</string>
+    <string name="zh_backup_group">Backup and restore</string>
+    <string name="zh_logs_group">Diagnostics</string>
+    <string name="zh_storage_group">Storage</string>
+    <string name="zh_transfer_group">Transfers and preloading</string>
+    <string name="zh_files_group">File maintenance</string>
+    <string name="zh_clear_history_failed">Could not clear search history. Try again.</string>
+    <string name="zh_search_scope">Search mode</string>
+    <string name="zh_scope_help">Explain search modes</string>
+    <string name="zh_delete_query">Remove %1$s from search history</string>
+</resources>

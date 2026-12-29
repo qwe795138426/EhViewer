@@ -17,137 +17,76 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/actions"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="@dimen/keyline_margin">
+    android:paddingHorizontal="12dp"
+    android:paddingTop="8dp">
 
     <TextView
         android:id="@+id/newerVersion"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?selectableItemBackground"
+        android:focusable="true"
         android:gravity="center"
+        android:minHeight="48dp"
         android:padding="8dp"
         android:text="@string/newer_version_avaliable"
-        android:textColor="?attr/textColorThemeAccent"
+        android:textColor="@color/action_ink"
         android:visibility="gone" />
 
-    <HorizontalScrollView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:clipToPadding="false"
-        android:paddingHorizontal="@dimen/keyline_margin"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:divider="@drawable/spacer_keyline"
-            android:orientation="horizontal"
-            android:showDividers="middle">
-
-            <FrameLayout
-                android:id="@+id/heart_group"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true">
-
-                <TextView
-                    android:id="@+id/heart"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:drawablePadding="8dp"
-                    android:gravity="center_horizontal"
-                    android:text="@string/favorited"
-                    android:textColor="?android:attr/textColorPrimary" />
-
-                <TextView
-                    android:id="@+id/heart_outline"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:drawablePadding="8dp"
-                    android:gravity="center_horizontal"
-                    android:text="@string/not_favorited"
-                    android:textColor="?android:attr/textColorPrimary" />
-
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/share"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:drawablePadding="8dp"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:text="@string/share"
-                android:textColor="?android:attr/textColorPrimary" />
-
-            <TextView
-                android:id="@+id/torrent"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:drawablePadding="8dp"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:textColor="?android:attr/textColorPrimary" />
-
-            <TextView
-                android:id="@+id/archive"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:drawablePadding="8dp"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:text="@string/archive"
-                android:textColor="?android:attr/textColorPrimary" />
-
-            <TextView
-                android:id="@+id/similar"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:drawablePadding="8dp"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:text="@string/similar_gallery"
-                android:textColor="?android:attr/textColorPrimary" />
-
-        </LinearLayout>
-    </HorizontalScrollView>
-
     <LinearLayout
-        android:id="@+id/rate"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?selectableItemBackground"
-        android:orientation="vertical"
-        android:paddingBottom="@dimen/keyline_margin">
+        android:baselineAligned="false">
 
-        <androidx.appcompat.widget.AppCompatRatingBar
-            android:id="@+id/rating"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:isIndicator="true"
-            android:theme="@style/RatingBarTheme" />
+        <FrameLayout
+            android:id="@+id/heart_group"
+            style="@style/DetailAction">
+
+            <TextView
+                android:id="@+id/heart"
+                style="@style/DetailFavorite"
+                android:text="@string/favorited"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/heart_outline"
+                style="@style/DetailFavorite"
+                android:text="@string/action_collect" />
+        </FrameLayout>
 
         <TextView
-            android:id="@+id/rating_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:textColor="?android:attr/textColorPrimary" />
+            android:id="@+id/open_comments"
+            style="@style/DetailAction"
+            android:layout_weight="1.2"
+            android:drawableTop="@drawable/baseline_chat_bubble_outline_24"
+            android:drawableTint="@color/action_ink"
+            android:text="@string/action_comments" />
+
+        <TextView
+            android:id="@+id/share"
+            style="@style/DetailAction"
+            android:text="@string/share" />
     </LinearLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false">
+
+        <TextView
+            android:id="@+id/torrent"
+            style="@style/DetailTool" />
+
+        <TextView
+            android:id="@+id/archive"
+            style="@style/DetailTool"
+            android:text="@string/archive" />
+
+        <TextView
+            android:id="@+id/similar"
+            style="@style/DetailTool"
+            android:text="@string/similar_gallery" />
+    </LinearLayout>
 </LinearLayout>

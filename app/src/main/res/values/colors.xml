@@ -32,16 +32,21 @@
     <color name="primary_text_disabled_material_black">#4dffffff</color>
 
     <color name="content">#fff</color>
+    <color name="gallery_title">@color/grey_900</color>
+    <color name="gallery_category">#004A42</color>
+    <color name="gallery_meta">#374340</color>
+    <color name="gallery_star">#814700</color>
+    <color name="choice_selected">@color/action_fill</color>
     <color name="content_black">@color/grey_925</color>
 
-    <color name="content_activated">@color/grey_300</color>
-    <color name="content_activated_black">@color/grey_700</color>
+    <color name="content_activated">@color/action_tone</color>
+    <color name="content_activated_black">#143633</color>
 
     <color name="widget">@color/grey_200</color>
     <color name="widget_black">@color/grey_850</color>
 
     <color name="progress">@color/colorAccent</color>
-    <color name="progress_black">@color/grey_700</color>
+    <color name="progress_black">@color/action_ink</color>
 
     <color name="tag_group_background">@color/colorAccent</color>
     <color name="tag_group_background_black">@color/grey_875</color>
@@ -49,7 +54,7 @@
     <color name="tag_background">@color/colorPrimary</color>
     <color name="tag_background_black">@color/grey_875</color>
 
-    <color name="gallery_detail_button_background">@color/colorBackground</color>
+    <color name="gallery_detail_button_background">@color/content</color>
     <color name="gallery_detail_button_background_black">@color/grey_875</color>
 
     <color name="red_500">#fff44336</color>
@@ -74,17 +79,18 @@
     <color name="grey_100">#fff5f5f5</color>
     <color name="brown_500">#ff795548</color>
 
-    <color name="colorPrimary">@color/teal_500</color>
-    <color name="colorPrimaryDark">@color/teal_700</color>
-    <color name="colorAccent">@color/purple_a200</color>
+    <!-- Filled controls use white ink. Action text and selected surfaces adapt at night. -->
+    <color name="action_fill">#006E61</color>
+    <color name="action_ink">#006457</color>
+    <color name="action_tone">#D6F3EB</color>
+    <color name="surface_edge">#D7E3DF</color>
+    <color name="surface_ripple">#1800594C</color>
+    <color name="colorPrimary">@color/action_fill</color>
+    <color name="colorPrimaryDark">@color/action_fill</color>
+    <color name="colorAccent">@color/action_ink</color>
 
-    <color name="loading_indicator_red">#ffe53935</color>
-    <color name="loading_indicator_purple">@color/purple_a700</color>
-    <color name="loading_indicator_blue">#ff1d87e4</color>
-    <color name="loading_indicator_cyan">@color/cyan_600</color>
-    <color name="loading_indicator_green">@color/light_green_600</color>
-    <color name="loading_indicator_yellow">@color/yellow_800</color>
-    <color name="loading_indicator_orange">@color/deep_orange_400</color>
+    <color name="loading_wave">#299B87</color>
+    <color name="loading_current">#297D95</color>
 
     <color name="check_text_view_mask">#4a000000</color>
 
@@ -116,7 +122,7 @@
     <!-- shadow -->
 
     <!-- Gallery Activity -->
-    <color name="gallery_slider_background">@color/grey_100</color>
+    <color name="gallery_slider_background">@color/content</color>
 
     <color name="guide_bg">#e5009688</color>
 
@@ -127,5 +133,5 @@
 
     <!--Shortcut background-->
     <color name="shortcut_bg">#F5F5F5</color>
-    <color name="colorBackground">#fff</color>
+    <color name="colorBackground">#F3F7F6</color>
 </resources>

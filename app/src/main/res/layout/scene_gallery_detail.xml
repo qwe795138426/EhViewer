@@ -14,39 +14,81 @@
   ~ limitations under the License.
   -->
 
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/main"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:orientation="vertical"
+    app:fitsSystemWindowsInsets="top|bottom">
 
-    <ScrollView
-        android:id="@+id/scroll_view"
+    <LinearLayout
+        android:id="@+id/color_bg"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:overScrollMode="never"
-        android:scrollbars="none">
-
-        <include layout="@layout/gallery_detail_content" />
-
-    </ScrollView>
-
-    <com.google.android.material.progressindicator.CircularProgressIndicator
-        android:id="@+id/progress_view"
-        style="@style/ProgressView"
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        app:fitsSystemWindowsInsets="top|bottom" />
+        android:gravity="center_vertical"
+        android:minHeight="52dp"
+        android:paddingHorizontal="4dp">
 
-    <TextView
-        android:id="@+id/tip"
-        style="@style/TextAppearance.AppCompat.Medium"
-        android:layout_width="228dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:drawablePadding="8dp"
-        android:gravity="center_horizontal"
-        app:fitsSystemWindowsInsets="top|bottom" />
+        <ImageView
+            android:id="@+id/back_action"
+            style="@style/DetailToolbarAction"
+            android:contentDescription="@string/nav_back"
+            android:src="@drawable/v_arrow_left_dark_x24" />
 
-</FrameLayout>
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/settings_eh_list_mode_detail"
+            android:textColor="@color/gallery_title"
+            android:textSize="18sp" />
+
+        <ImageView
+            android:id="@+id/other_actions"
+            style="@style/DetailToolbarAction"
+            android:contentDescription="@string/quick_more"
+            android:src="@drawable/v_dots_vertical_secondary_dark_x24" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ScrollView
+            android:id="@+id/scroll_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <include layout="@layout/gallery_detail_content" />
+        </ScrollView>
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/progress_view"
+            style="@style/ProgressView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+
+        <TextView
+            android:id="@+id/tip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginHorizontal="16dp"
+            android:background="?selectableItemBackground"
+            android:drawablePadding="12dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:padding="16dp"
+            android:textColor="@color/gallery_meta"
+            android:textSize="15sp" />
+    </FrameLayout>
+</LinearLayout>

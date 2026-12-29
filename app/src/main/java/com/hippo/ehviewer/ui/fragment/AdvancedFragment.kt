@@ -22,11 +22,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
-import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import com.hippo.ehviewer.AppConfig
@@ -35,16 +34,15 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.GetText
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings as AppSettings
-import com.hippo.ehviewer.client.EhClient
-import com.hippo.ehviewer.client.EhRequest
+import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
-import com.hippo.ehviewer.client.parser.FavoritesParser
 import com.hippo.ehviewer.ui.scene.BaseScene
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.LogCat
 import com.hippo.util.ReadableTime
 import com.hippo.util.isAtLeastS
 import com.hippo.util.launchIO
+import com.hippo.util.withIOContext
 import com.hippo.util.withUIContext
 import com.hippo.yorozuya.IOUtils
 import java.io.BufferedInputStream
@@ -55,9 +53,11 @@ import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 @Suppress("BlockingMethodInNonBlockingContext")
 class AdvancedFragment : BasePreferenceFragment() {
@@ -77,7 +77,7 @@ class AdvancedFragment : BasePreferenceFragment() {
                 Log.e(TAG, "Error", e)
             }
             try {
-                val alertDialog = AlertDialog.Builder(requireActivity())
+                val alertDialog = MaterialAlertDialogBuilder(requireActivity())
                     .setCancelable(false)
                     .setView(R.layout.preference_dialog_task)
                     .show()
@@ -209,7 +209,7 @@ class AdvancedFragment : BasePreferenceFragment() {
                 Log.e(TAG, "Error", e)
             }
             try {
-                val alertDialog = AlertDialog.Builder(requireActivity())
+                val alertDialog = MaterialAlertDialogBuilder(requireActivity())
                     .setCancelable(false)
                     .setView(R.layout.preference_dialog_task)
                     .show()
@@ -234,8 +234,8 @@ class AdvancedFragment : BasePreferenceFragment() {
             }
         }
     }
-    private var favTotal = 0
-    private var favIndex = 0
+    private var backupJob: Job? = null
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.advanced_settings)
         val dumpLogcat = findPreference<Preference>(KEY_DUMP_LOGCAT)
@@ -283,12 +283,7 @@ class AdvancedFragment : BasePreferenceFragment() {
             }
             return true
         } else if (KEY_BACKUP_FAVORITE == key) {
-            try {
-                backupFavorite()
-            } catch (e: Exception) {
-                ExceptionUtils.throwIfFatal(e)
-                showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
-            }
+            backupFavorite(preference)
             return true
         } else if (KEY_OPEN_BY_DEFAULT == key) {
             try {
@@ -310,80 +305,58 @@ class AdvancedFragment : BasePreferenceFragment() {
         return false
     }
 
-    private fun backupFavorite() {
-        val mClient = EhClient
-        val favListUrlBuilder = FavListUrlBuilder()
-        favTotal = 0
-        favIndex = 1
-        val request = EhRequest()
-        request.setMethod(EhClient.METHOD_GET_FAVORITES)
-        request.setCallback(object : EhClient.Callback<FavoritesParser.Result> {
-            override fun onSuccess(result: FavoritesParser.Result) {
-                try {
-                    if (result.galleryInfoList.isEmpty()) {
-                        showTip(
-                            R.string.settings_advanced_backup_favorite_nothing,
-                            BaseScene.LENGTH_SHORT,
-                        )
-                    } else {
-                        if (favTotal == 0) {
-                            var totalFav = 0
-                            for (i in 0..9) {
-                                totalFav += result.countArray[i]
-                            }
-                            favTotal =
-                                ceil(totalFav.toDouble() / result.galleryInfoList.size).toInt()
-                        }
-                        val status = "($favIndex/$favTotal)"
-                        showTip(
-                            GetText.getString(
-                                R.string.settings_advanced_backup_favorite_start,
-                                status,
-                            ),
-                            BaseScene.LENGTH_SHORT,
-                        )
-                        Log.d("LocalFavorites", "now backup page $status")
-                        EhDB.putLocalFavorites(result.galleryInfoList)
-                        if (result.next != null) {
-                            try {
-                                runBlocking {
-                                    delay(AppSettings.downloadDelay.toLong())
-                                }
-                            } catch (e: InterruptedException) {
-                                Log.e(TAG, "Error", e)
-                            }
-                            favIndex++
-                            favListUrlBuilder.setIndex(result.next, true)
-                            request.setArgs(favListUrlBuilder.build())
-                            viewLifecycleOwner.lifecycleScope.launch {
-                                delay(100)
-                                request.enqueue(this@AdvancedFragment)
-                            }
-                        } else {
-                            showTip(
-                                R.string.settings_advanced_backup_favorite_success,
-                                BaseScene.LENGTH_SHORT,
-                            )
-                        }
-                    }
-                } catch (_: Exception) {
-                    showTip(
-                        R.string.settings_advanced_backup_favorite_failed,
-                        BaseScene.LENGTH_SHORT,
-                    )
-                }
-            }
+    override fun onStop() {
+        // A fragment can remain on the back stack after leaving this screen.
+        backupJob?.cancel()
+        backupJob = null
+        findPreference<Preference>(KEY_BACKUP_FAVORITE)?.let(::resetBackup)
+        super.onStop()
+    }
 
-            override fun onFailure(e: Exception) {
-                showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
-            }
+    private fun resetBackup(preference: Preference) {
+        preference.setSummary(R.string.settings_advanced_backup_favorite_summary)
+        preference.isEnabled = true
+    }
 
-            override fun onCancel() {
-                showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
+    private fun backupFavorite(preference: Preference) {
+        if (!preference.isEnabled) return
+        preference.isEnabled = false
+        backupJob = viewLifecycleOwner.lifecycleScope.launch {
+            val message = try {
+                saveFavoritePages(preference)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                R.string.settings_advanced_backup_favorite_failed
             }
-        })
-        request.setArgs(favListUrlBuilder.build())
-        mClient.enqueue(request, viewLifecycleOwner.lifecycle.coroutineScope)
+            ensureActive()
+            resetBackup(preference)
+            showTip(message, BaseScene.LENGTH_SHORT)
+        }
+    }
+
+    private suspend fun saveFavoritePages(preference: Preference): Int {
+        val builder = FavListUrlBuilder()
+        val cursors = mutableSetOf<String>()
+        var total = 0
+        while (true) {
+            val result = withIOContext { EhEngine.getFavorites(builder.build(), strict = true) }
+            val rows = result.galleryInfoList
+            if (rows.isEmpty()) {
+                check(cursors.isEmpty() && result.next == null)
+                return R.string.settings_advanced_backup_favorite_nothing
+            }
+            val page = cursors.size + 1
+            if (page == 1) total = ceil(result.countArray.sum().toDouble() / rows.size).toInt()
+            val status = "($page/${maxOf(page, total)})"
+            preference.summary = getString(R.string.settings_advanced_backup_favorite_start, status)
+            withIOContext { EhDB.putLocalFavorites(rows) }
+            val next = result.next ?: return R.string.settings_advanced_backup_favorite_success
+            check(cursors.add(next))
+            builder.setIndex(next, true)
+            // Preserve the configured pacing and the former enqueue handoff delay.
+            delay(AppSettings.downloadDelay.toLong() + 100L)
+        }
     }
 
     override fun onPreferenceChange(preference: Preference, newValue: Any): Boolean {

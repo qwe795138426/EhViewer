@@ -1,0 +1,48 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/browse_sources"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:visibility="gone">
+
+    <HorizontalScrollView
+        android:id="@+id/source_scroll"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/source_latest"
+                style="@style/BrowseTab"
+                android:text="@string/browse_latest" />
+            <TextView
+                android:id="@+id/source_follow"
+                style="@style/BrowseTab"
+                android:text="@string/browse_follow" />
+            <TextView
+                android:id="@+id/source_popular"
+                style="@style/BrowseTab"
+                android:text="@string/browse_popular" />
+            <TextView
+                android:id="@+id/source_rank"
+                style="@style/BrowseTab"
+                android:text="@string/browse_rank" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <ImageButton
+        android:id="@+id/open_saved"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?selectableItemBackgroundBorderless"
+        android:contentDescription="@string/quick_search"
+        android:src="@drawable/browse_saved" />
+</LinearLayout>

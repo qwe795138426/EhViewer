@@ -1,0 +1,29 @@
+<resources>
+    <string name="browse_latest">Latest</string>
+    <string name="browse_follow">Following</string>
+    <string name="browse_popular">Hot</string>
+    <string name="browse_rank">Charts</string>
+    <string name="browse_search">Search galleries</string>
+    <string name="browse_guest">Guest</string>
+    <string name="browse_tools">Page tools</string>
+    <string name="browse_close_tools">Close page tools</string>
+    <string name="browse_jump">Go to a gallery ID or the last page</string>
+    <string name="browse_theme_light">Switch to light mode</string>
+    <string name="pref_protect">Access protection</string>
+    <string name="pref_records">Reading activity</string>
+    <string name="pref_searches">Search history</string>
+    <string name="pref_site">Account and site</string>
+    <string name="pref_look">Appearance and start page</string>
+    <string name="pref_cards">Gallery cards</string>
+    <string name="pref_details">Details and previews</string>
+    <string name="pref_tags">Tags and filtering</string>
+    <string name="pref_alerts">Network and updates</string>
+    <string name="pref_paging">Layout and pages</string>
+    <string name="pref_display">Screen and brightness</string>
+    <string name="pref_turn">Auto-turn and volume keys</string>
+    <string name="pref_indicators">Reading indicators</string>
+    <string name="panel_proxy_type">Connection type</string>
+    <string name="panel_rule_type">Match by</string>
+    <string name="browse_last">Last page</string>
+    <string name="browse_select_all">Select all</string>
+</resources>

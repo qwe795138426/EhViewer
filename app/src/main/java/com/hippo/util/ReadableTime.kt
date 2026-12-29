@@ -18,7 +18,7 @@ package com.hippo.util
 import android.content.Context
 import android.content.res.Resources
 import com.hippo.ehviewer.R
-import java.util.Locale
+import androidx.core.os.ConfigurationCompat
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -114,8 +114,7 @@ object ReadableTime {
         sResources = context.applicationContext.resources
     }
 
-    fun getTimeAgo(time: Long): String {
-        val resources = sResources!!
+    fun getTimeAgo(time: Long, resources: Resources): String {
         val nowInstant = Clock.System.now()
         val now = nowInstant.toEpochMilliseconds()
         val diff = now - time
@@ -142,7 +141,7 @@ object ReadableTime {
                 val timeDate = time.toLocalDateTime(timeZone).date
                 val nowYear = nowDate.year
                 val timeYear = timeDate.year
-                val isZh = Locale.getDefault().language == "zh"
+                val isZh = ConfigurationCompat.getLocales(resources.configuration)[0]?.language == "zh"
                 if (nowYear == timeYear) {
                     if (isZh) DATE_FORMAT_WITHOUT_YEAR_ZH else DATE_FORMAT_WITHOUT_YEAR
                 } else {

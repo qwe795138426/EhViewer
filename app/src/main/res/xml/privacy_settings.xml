@@ -19,23 +19,52 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <Preference
-        android:key="security"
-        android:title="@string/settings_privacy_pattern_protection_title"
-        app:iconSpaceReserved="false" />
+    <PreferenceCategory android:title="@string/pref_protect">
+        <Preference
+            android:key="security"
+            android:title="@string/settings_privacy_pattern_protection_title"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="enable_secure"
-        android:title="@string/settings_privacy_secure"
-        app:iconSpaceReserved="false"
-        app:summaryOff="@string/settings_privacy_secure_summary"
-        app:summaryOn="@string/settings_privacy_secure_summary" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="enable_secure"
+            android:title="@string/settings_privacy_secure"
+            app:iconSpaceReserved="false"
+            app:summaryOff="@string/settings_privacy_secure_summary"
+            app:summaryOn="@string/settings_privacy_secure_summary" />
+    </PreferenceCategory>
 
-    <com.hippo.ehviewer.preference.ClearSearchHistoryPreference
-        android:key="clear_search_history"
-        android:summary="@string/settings_privacy_clear_search_history_summary"
-        android:title="@string/settings_privacy_clear_search_history"
-        app:iconSpaceReserved="false" />
+    <PreferenceCategory android:title="@string/pref_records">
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="show_reading_marks"
+            app:singleLineTitle="false"
+            android:title="@string/show_reading_marks"
+            app:iconSpaceReserved="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="show_reading_marks"
+            android:key="dim_finished_covers"
+            android:title="@string/dim_finished_covers"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="show_reading_marks"
+            android:key="hide_finished"
+            android:title="@string/hide_finished"
+            android:summary="@string/hide_finished_hint"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/pref_searches">
+        <com.hippo.ehviewer.preference.ClearSearchHistoryPreference
+            android:key="clear_search_history"
+            android:summary="@string/settings_privacy_clear_search_history_summary"
+            android:title="@string/settings_privacy_clear_search_history"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
 </PreferenceScreen>

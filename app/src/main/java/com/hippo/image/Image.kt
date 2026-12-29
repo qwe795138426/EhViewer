@@ -22,6 +22,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.drawable.Animatable
+import android.net.Uri
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import coil3.BitmapImage
@@ -57,6 +58,12 @@ class Image private constructor(
     private var mCanvas: Canvas? = null
 
     val animated get() = image is DrawableImage && image.drawable is Animatable
+    // LRU removal must use the same charge as insertion, even after a crop or recycle.
+    val cacheBytes: Long = if (image is BitmapImage) {
+        image.bitmap.allocationByteCount.toLong()
+    } else {
+        image.width.toLong() * image.height * if (animated) 20 else 4
+    }
     val isOpaque get() = false
     val width get() = image.width
     val height get() = image.height
@@ -139,12 +146,13 @@ class Image private constructor(
 
     companion object {
         private val appCtx = EhApplication.application
-        private val sizeResolver = with(appCtx.resources.displayMetrics) {
-            val targetSize = minOf(widthPixels, heightPixels) * 4 / 3
-            SizeResolver(Size(targetSize, targetSize))
+        private val targetSize = with(appCtx.resources.displayMetrics) {
+            minOf(widthPixels, heightPixels) * 4 / 3
         }
+        private val sizeResolver = SizeResolver(Size(targetSize, targetSize))
+        private val decodeBudget = DecodeBudget(Runtime.getRuntime().maxMemory(), targetSize)
 
-        private suspend fun decodeCoil(data: Any): CoilImage {
+        private suspend fun decodeCoil(data: Any, visible: () -> Boolean): CoilImage {
             val req = ImageRequest.Builder(appCtx).apply {
                 data(data)
                 size(sizeResolver)
@@ -154,13 +162,21 @@ class Image private constructor(
                 allowHardware(false)
                 memoryCachePolicy(CachePolicy.DISABLED)
             }.build()
-            return when (val result = appCtx.imageLoader.execute(req)) {
-                is SuccessResult -> result.image
-                is ErrorResult -> throw result.throwable
+            // Probe only local files or an existing archive buffer. Never reopen a content provider.
+            val header = when {
+                data is ByteBuffer -> data
+                data is Uri && data.scheme == "file" -> DecodeBudget.localHeader(data.path)
+                else -> null
+            }
+            return decodeBudget.decode(header, visible) {
+                when (val result = appCtx.imageLoader.execute(req)) {
+                    is SuccessResult -> result.image
+                    is ErrorResult -> throw result.throwable
+                }
             }
         }
 
-        suspend fun decode(src: ImageSource): Image? {
+        suspend fun decode(src: ImageSource, visible: () -> Boolean = { true }): Image? {
             return runCatching {
                 val image = when (src) {
                     is UniFileSource -> {
@@ -176,17 +192,17 @@ class Image private constructor(
                                             src.close()
                                         }
                                     }
-                                    return decode(source)
+                                    return decode(source, visible)
                                 }
                             }
                         }
-                        decodeCoil(src.source.uri)
+                        decodeCoil(src.source.uri, visible)
                     }
                     is ByteBufferSource -> {
                         if (!isAtLeastU) {
                             rewriteGifSource(src.source)
                         }
-                        decodeCoil(src.source)
+                        decodeCoil(src.source, visible)
                     }
                 }
                 when (image) {

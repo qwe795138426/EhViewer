@@ -15,133 +15,118 @@
  */
 package com.hippo.ehviewer.widget
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
 import android.os.Parcelable
 import android.util.AttributeSet
-import android.view.KeyEvent
 import android.view.LayoutInflater
-import android.view.ViewGroup
+import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Spinner
-import android.widget.TextView
+import androidx.core.view.children
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
+import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.util.getParcelableCompat
-import com.hippo.yorozuya.NumberUtils
 
 class AdvanceSearchTable @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
-    private var mSh: CheckBox
-    private var mSto: CheckBox
-    private var mSr: CheckBox
-    private var mMinRating: Spinner
-    private var mSp: CheckBox
-    private var mSpf: EditText
-    private var mSpt: EditText
-    private var mSfl: CheckBox
-    private var mSfu: CheckBox
-    private var mSft: CheckBox
+    private val flags: Map<Int, CheckBox>
+    private val ratings: ChipGroup
+    private val from: EditText
+    private val to: EditText
+    private val fromField: TextInputLayout
+    private val toField: TextInputLayout
 
     init {
         orientation = VERTICAL
-        val inflater = LayoutInflater.from(context)
-        inflater.inflate(R.layout.widget_advance_search_table, this)
-        val row0 = getChildAt(0) as ViewGroup
-        mSh = row0.getChildAt(0) as CheckBox
-        mSto = row0.getChildAt(1) as CheckBox
-        val row1 = getChildAt(1) as ViewGroup
-        mSr = row1.getChildAt(0) as CheckBox
-        mMinRating = row1.getChildAt(1) as Spinner
-        val row2 = getChildAt(2) as ViewGroup
-        mSp = row2.getChildAt(0) as CheckBox
-        mSpf = row2.getChildAt(1) as EditText
-        mSpt = row2.getChildAt(3) as EditText
-        val row4 = getChildAt(4) as ViewGroup
-        mSfl = row4.getChildAt(0) as CheckBox
-        mSfu = row4.getChildAt(1) as CheckBox
-        mSft = row4.getChildAt(2) as CheckBox
-        mSpt.setOnEditorActionListener { v: TextView, _: Int, _: KeyEvent? ->
-            val nextView = v.focusSearch(FOCUS_DOWN)
-            nextView?.requestFocus(FOCUS_DOWN)
-            true
+        LayoutInflater.from(context).inflate(R.layout.widget_advance_search_table, this)
+        flags = mapOf(
+            SH to findViewById<CheckBox>(R.id.search_expunged),
+            STO to findViewById<CheckBox>(R.id.search_torrents),
+            SFL to findViewById<CheckBox>(R.id.search_ignore_language),
+            SFU to findViewById<CheckBox>(R.id.search_ignore_uploader),
+            SFT to findViewById<CheckBox>(R.id.search_ignore_tags),
+        )
+        ratings = findViewById(R.id.search_rating_choices)
+        val stars = resources.getStringArray(R.array.search_min_rating)
+        for (rating in listOf(-1, 2, 3, 4, 5)) {
+            ratings.addView(Chip(context).apply {
+                id = View.generateViewId()
+                isSaveEnabled = false // The table saves the rating, not the generated ID.
+                tag = rating
+                if (rating < 0) {
+                    setText(R.string.download_all)
+                } else {
+                    text = "${rating}★"
+                    contentDescription = stars[rating - 2]
+                }
+                preparePanelChoice()
+            })
+        }
+        ratings.check(ratings.getChildAt(0).id)
+        fromField = findViewById(R.id.search_from_field)
+        toField = findViewById(R.id.search_to_field)
+        from = findViewById(R.id.search_page_from)
+        to = findViewById(R.id.search_page_to)
+        for (input in listOf(from, to)) {
+            input.doAfterTextChanged {
+                fromField.error = null
+                toField.error = null
+            }
         }
     }
 
     var advanceSearch: Int
         get() {
-            var advanceSearch = 0
-            if (mSh.isChecked) advanceSearch = advanceSearch or SH
-            if (mSto.isChecked) advanceSearch = advanceSearch or STO
-            if (mSfl.isChecked) advanceSearch = advanceSearch or SFL
-            if (mSfu.isChecked) advanceSearch = advanceSearch or SFU
-            if (mSft.isChecked) advanceSearch = advanceSearch or SFT
-            return advanceSearch
+            var mask = 0
+            for ((flag, option) in flags) if (option.isChecked) mask = mask or flag
+            return mask
         }
-        set(advanceSearch) {
-            mSh.isChecked = NumberUtils.int2boolean(advanceSearch and SH)
-            mSto.isChecked = NumberUtils.int2boolean(advanceSearch and STO)
-            mSfl.isChecked = NumberUtils.int2boolean(advanceSearch and SFL)
-            mSfu.isChecked = NumberUtils.int2boolean(advanceSearch and SFU)
-            mSft.isChecked = NumberUtils.int2boolean(advanceSearch and SFT)
+        set(value) {
+            for ((flag, option) in flags) option.isChecked = value and flag != 0
         }
 
     var minRating: Int
-        get() {
-            val position = mMinRating.selectedItemPosition
-            return if (mSr.isChecked && position >= 0) {
-                position + 2
-            } else {
-                -1
-            }
-        }
-        set(minRating) {
-            if (minRating in 2..5) {
-                mSr.isChecked = true
-                mMinRating.setSelection(minRating - 2)
-            } else {
-                mSr.isChecked = false
-            }
+        get() = ratings.findViewById<Chip>(ratings.checkedChipId).tag as Int
+        set(value) {
+            val rating = if (value in 2..5) value else -1
+            ratings.check(ratings.children.first { it.tag == rating }.id)
         }
 
     var pageFrom: Int
-        get() = if (mSp.isChecked) {
-            NumberUtils.parseIntSafely(mSpf.text.toString(), -1)
-        } else {
-            -1
-        }
-
-        @SuppressLint("SetTextI18n")
-        set(pageFrom) {
-            if (pageFrom > 0) {
-                mSpf.setText(pageFrom.toString())
-                mSp.isChecked = true
-            } else {
-                mSp.isChecked = false
-                mSpf.text = null
-            }
-        }
+        get() = from.text.toString().toIntOrNull() ?: -1
+        set(value) = from.setText(value.takeIf { it > 0 }?.toString())
 
     var pageTo: Int
-        get() = if (mSp.isChecked) {
-            NumberUtils.parseIntSafely(mSpt.text.toString(), -1)
-        } else {
-            -1
-        }
+        get() = to.text.toString().toIntOrNull() ?: -1
+        set(value) = to.setText(value.takeIf { it > 0 }?.toString())
 
-        @SuppressLint("SetTextI18n")
-        set(pageTo) {
-            if (pageTo > 0) {
-                mSpt.setText(pageTo.toString())
-                mSp.isChecked = true
-            } else {
-                mSp.isChecked = false
-            }
+    internal fun validatePages() {
+        val min = pageFrom
+        val max = pageTo
+        when {
+            from.text.isNotEmpty() && min <= 0 -> invalid(fromField, R.string.search_page_invalid)
+            to.text.isNotEmpty() && max == -1 -> invalid(toField, R.string.search_page_invalid)
+            min > 1000 -> invalid(fromField, R.string.search_sp_err0)
+            max != -1 && max < 10 -> invalid(toField, R.string.search_sp_err1)
+            min != -1 && max != -1 && max - min < 20 -> invalid(toField, R.string.search_sp_err2)
+            min != -1 && max != -1 && min.toFloat() / max > 0.5 -> invalid(toField, R.string.search_sp_err3)
         }
+    }
+
+    private fun invalid(field: TextInputLayout, message: Int): Nothing {
+        val error = context.getString(message)
+        field.error = error
+        field.editText?.requestFocus()
+        throw EhException(error)
+    }
 
     override fun onSaveInstanceState(): Parcelable {
         val state = Bundle()

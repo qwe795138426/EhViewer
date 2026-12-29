@@ -31,7 +31,7 @@ class UnikeryDrawable(private val mTextView: ObservedTextView) :
     private var task: Disposable? = null
 
     init {
-        mTextView.setOnWindowAttachListener(this)
+        mTextView.addWindowAttachListener(this)
     }
 
     override fun onAttachedToWindow() {
@@ -39,13 +39,16 @@ class UnikeryDrawable(private val mTextView: ObservedTextView) :
     }
 
     override fun onDetachedFromWindow() {
-        if (task != null && !task!!.isDisposed) task!!.dispose()
+        task?.dispose()
+        task = null
+        (drawable as? Animatable)?.stop()
         clearDrawable()
     }
 
     fun load(url: String?) {
-        if (url != null) {
+        if (!url.isNullOrBlank()) {
             mUrl = url
+            if (!mTextView.isAttachedToWindow || task != null) return
             val request =
                 ImageRequest.Builder(mTextView.context).data(url)
                     .memoryCacheKey(url)

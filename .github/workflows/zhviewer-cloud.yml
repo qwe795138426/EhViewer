@@ -1,0 +1,86 @@
+name: ZhViewer unsigned cloud build
+
+on:
+  push:
+    branches:
+      - zhviewer-cloud-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require the configured public repository and branch
+        shell: bash
+        env:
+          REPOSITORY_IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          test "$REPOSITORY_IS_PRIVATE" = false
+          test "$GITHUB_REPOSITORY" = 'qwe795138426/EhViewer'
+          test "$GITHUB_REF" = 'refs/heads/zhviewer-cloud-ci'
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+      - name: Checkout selected commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Install and verify Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          result=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$result" -eq 0
+          "$sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;3.22.1'
+          test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/zipalign"
+
+      - name: Build unsigned release
+        run: ./gradlew :app:assembleRelease -PzhviewerUnsignedRelease=true --no-daemon --no-parallel --max-workers=2
+
+      - name: Align and check unsigned artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir cloud-output
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            input="app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
+            output="cloud-output/zhviewer-${abi}-unsigned-aligned.apk"
+            test -f "$input"
+            "$tools/zipalign" -P 16 -f 4 "$input" "$output"
+            python3 tools/verify-apk-properties.py "$output" "$abi" "$tools" > "cloud-output/${abi}-badging.txt"
+          done
+          cp app/build/outputs/mapping/release/mapping.txt cloud-output/mapping.txt
+          git rev-parse HEAD > cloud-output/COMMIT
+          test "$(cat cloud-output/COMMIT)" = "$GITHUB_SHA"
+          printf '%s\n' 'UNSIGNED: do not install as an upgrade. Sign locally using the documented process.' > cloud-output/UNSIGNED.txt
+          (cd cloud-output && sha256sum ./* > SHA256SUMS)
+
+      - name: Upload unsigned artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zhviewer-unsigned-${{ github.sha }}
+          path: cloud-output/
+          if-no-files-found: error
+          retention-days: 3

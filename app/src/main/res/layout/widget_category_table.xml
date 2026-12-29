@@ -14,131 +14,18 @@
   ~ limitations under the License.
   -->
 
-<merge xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <TableRow>
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="@dimen/category_table_item_margin"
-            android:layout_marginBottom="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/doujinshi"
-            android:text="@string/doujinshi"
-            android:textColor="@android:color/white" />
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/category_table_item_margin"
-            android:layout_marginBottom="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/manga"
-            android:text="@string/manga"
-            android:textColor="@android:color/white" />
-    </TableRow>
-
-    <TableRow>
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/artist_cg"
-            android:text="@string/artist_cg"
-            android:textColor="@android:color/white" />
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/game_cg"
-            android:text="@string/game_cg"
-            android:textColor="@android:color/white" />
-    </TableRow>
-
-    <TableRow>
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/western"
-            android:text="@string/western"
-            android:textColor="@android:color/white" />
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/non_h"
-            android:text="@string/non_h"
-            android:textColor="@android:color/white" />
-    </TableRow>
-
-    <TableRow>
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/image_set"
-            android:text="@string/image_set"
-            android:textColor="@android:color/white" />
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/category_table_item_margin"
-            android:layout_marginVertical="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/cosplay"
-            android:text="@string/cosplay"
-            android:textColor="@android:color/white" />
-    </TableRow>
-
-    <TableRow>
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/category_table_item_margin"
-            android:layout_marginRight="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/asian_porn"
-            android:text="@string/asian_porn"
-            android:textColor="@android:color/white" />
-
-        <com.hippo.widget.CheckTextView
-            style="@style/CategoryText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/category_table_item_margin"
-            android:layout_marginTop="@dimen/category_table_item_margin"
-            android:layout_weight="1"
-            android:background="@color/misc"
-            android:text="@string/misc"
-            android:textColor="@android:color/white" />
-    </TableRow>
-
-</merge>
+<CheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/search_category_choice"
+    android:checkMark="@null"
+    android:checked="true"
+    android:drawablePadding="5dp"
+    android:focusable="true"
+    android:fontFamily="sans-serif-medium"
+    android:gravity="start|center_vertical"
+    android:minHeight="48dp"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="6dp"
+    android:textColor="@color/gallery_title"
+    android:textSize="13sp" />

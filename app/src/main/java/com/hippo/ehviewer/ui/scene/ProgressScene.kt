@@ -131,7 +131,7 @@ class ProgressScene :
         val view = inflater.inflate(R.layout.scene_progress, container, false)
         val progress = ViewUtils.`$$`(view, R.id.progress)
         mTip = ViewUtils.`$$`(view, R.id.tip) as TextView
-        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_sad_pandroid)
+        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.state_retry)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
         mTip!!.setOnClickListener(this)

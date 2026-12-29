@@ -57,6 +57,6 @@ object TorrentParser {
         val url: String,
         val name: String,
     ) {
-        fun format() = "[$posted] $name [$size] [↑$seeds ↓$peers ✓$downloads]"
+        fun format() = "$name\n$size · $posted\n↑ $seeds    ↓ $peers    ✓ $downloads"
     }
 }

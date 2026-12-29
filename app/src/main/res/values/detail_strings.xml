@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_rating_value" translatable="false">%1$.2f / 5</string>
+</resources>

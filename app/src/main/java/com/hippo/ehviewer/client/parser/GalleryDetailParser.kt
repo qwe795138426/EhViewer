@@ -72,6 +72,19 @@ object GalleryDetailParser {
     private val PATTERN_NEWER_DATE = Regex(", added (.+?)<br />")
     private val PATTERN_FAVORITE_SLOT =
         Regex("/fav.png\\); background-position:0px -(\\d+)px")
+    // Only a matching detail page can confirm a cloud operation. Do not infer the cloud
+    // state from the local fallback used by the normal detail renderer.
+    internal fun cloudSlot(body: String, gid: Long, token: String): Int? {
+        val identity = PATTERN_DETAIL.find(body)?.groupValues ?: return null
+        if (identity[1].toLongOrNull() != gid || identity[2] != token || (identity[3].toLongOrNull() ?: -1) < 0) return null
+        val favorite = Jsoup.parse(body).getElementById("gdf")?.text()?.trim() ?: return null
+        if (favorite == "Add to Favorites") return -1
+        if (favorite.isBlank()) return null
+        val offset = PATTERN_FAVORITE_SLOT.findAll(body).singleOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        if (offset !in 2..173 || (offset - 2) % 19 != 0) return null
+        return (offset - 2) / 19
+    }
+
     private val EMPTY_GALLERY_TAG_GROUP_ARRAY = arrayOf<GalleryTagGroup>()
     private val EMPTY_GALLERY_COMMENT_ARRAY = GalleryCommentList(arrayOf(), false)
 

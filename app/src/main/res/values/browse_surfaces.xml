@@ -1,0 +1,33 @@
+<resources>
+    <style name="BrowseBarTheme" parent="ThemeOverlay.MaterialComponents.ActionBar">
+        <item name="colorControlNormal">@color/gallery_meta</item>
+        <item name="android:colorControlNormal">@color/gallery_meta</item>
+        <item name="android:textColorPrimary">@color/gallery_title</item>
+        <item name="android:textColorSecondary">@color/gallery_meta</item>
+    </style>
+    <style name="BrowseHeading" parent="TextAppearance.PageTitle">
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+    <style name="BrowseTab" parent="Widget.AppCompat.TextView">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:minWidth">52dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/feed_ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/feed_tab</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="BrowseShape" parent="ShapeAppearance.Material3.Corner.Medium">
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="BrowseNavText" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+</resources>

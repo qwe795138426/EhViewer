@@ -21,11 +21,13 @@ import com.hippo.glview.glrenderer.Texture;
 import com.hippo.glview.image.GLImageMovableTextView;
 import com.hippo.glview.image.ImageMovableTextTexture;
 import com.hippo.glview.image.ImageTexture;
+import com.hippo.glview.view.GLRoot;
 import com.hippo.glview.view.Gravity;
 import com.hippo.glview.widget.GLFrameLayout;
 import com.hippo.glview.widget.GLLinearLayout;
 import com.hippo.glview.widget.GLProgressView;
 import com.hippo.glview.widget.GLTextureView;
+import com.hippo.yorozuya.SimpleHandler;
 
 public class GalleryPageView extends GLFrameLayout {
     public static final int INVALID_INDEX = -1;
@@ -43,6 +45,11 @@ public class GalleryPageView extends GLFrameLayout {
 
     private int mIndex = INVALID_INDEX;
     private OnLoadedListener mOnLoadedListener;
+
+    static final long FEEDBACK_DELAY_MS = 180;
+    private boolean mInViewport;
+    private float mTransfer = PROGRESS_INDETERMINATE;
+    private Runnable mReveal;
 
     interface OnLoadedListener {
         void onLoaded(GalleryPageView page);
@@ -123,15 +130,74 @@ public class GalleryPageView extends GLFrameLayout {
         mIndex = index;
     }
 
-    public void showImage() {
-        mImage.setVisibility(VISIBLE);
+    void resetPage() {
+        setInViewport(false);
+        mImage.setVisibility(INVISIBLE); // Keep the placeholder height in scroll mode.
         mInfo.setVisibility(GONE);
+        setProgress(PROGRESS_GONE);
+        setImage(null);
+        setError(null, null);
+        mTransfer = PROGRESS_INDETERMINATE;
     }
 
-    public void showInfo() {
-        // For image valid rect
+    void restartLoading() {
+        boolean visible = mInViewport;
+        resetPage();
+        setInViewport(visible);
+    }
+
+    // Neighbors can be bound (and even finish downloading) long before the turn.
+    void setInViewport(boolean visible) {
+        if (mInViewport == visible) return;
+        mInViewport = visible;
+        if (isLoaded() || isError()) return;
+        if (!visible) {
+            cancelReveal();
+            mInfo.setVisibility(GONE);
+            mTransfer = PROGRESS_INDETERMINATE;
+            return;
+        }
+        // WHEN_DIRTY won't produce another frame for a stalled transfer. Only wake
+        // the GL queue from the main handler, and recheck identity under the render lock.
+        GLRoot root = getGLRoot();
+        mReveal = new Runnable() {
+            @Override public void run() {
+                root.addOnGLIdleListener((canvas, requested) -> {
+                    if (mReveal == this && getGLRoot() == root) {
+                        mReveal = null;
+                        mInfo.setVisibility(VISIBLE);
+                        updateFeedback();
+                    }
+                    return false;
+                });
+            }
+        };
+        SimpleHandler.getInstance().postDelayed(mReveal, FEEDBACK_DELAY_MS);
+    }
+
+    private void cancelReveal() {
+        if (mReveal != null) {
+            SimpleHandler.getInstance().removeCallbacks(mReveal);
+            mReveal = null;
+        }
+    }
+
+    void showImage(ImageTexture texture) {
+        cancelReveal();
+        mImage.setVisibility(VISIBLE);
+        mInfo.setVisibility(GONE);
+        setProgress(PROGRESS_GONE);
+        setError(null, null);
+        setImage(texture);
+    }
+
+    void showError(String error, GalleryView gallery) {
+        cancelReveal();
         mImage.setVisibility(INVISIBLE);
         mInfo.setVisibility(VISIBLE);
+        setPage(mIndex + 1);
+        setProgress(PROGRESS_GONE);
+        setError(error, gallery);
     }
 
     private void unbindImage() {
@@ -153,6 +219,24 @@ public class GalleryPageView extends GLFrameLayout {
     public void setPage(int page) {
         mPage.setVisibility(VISIBLE);
         mPage.setText(Integer.toString(page));
+    }
+
+    void setTransferProgress(float fraction) {
+        if (!mInViewport || isLoaded() || isError() || !(fraction >= 0)) return;
+        if (mTransfer >= 1f || fraction == mTransfer) return;
+        mTransfer = fraction;
+        if (mInfo.getVisibility() == VISIBLE) updateFeedback();
+    }
+
+    private void updateFeedback() {
+        // Transfer complete is not image ready: disk commit and decode can still stall.
+        if (mTransfer >= 0f && mTransfer < 1f) {
+            mPage.setText((mIndex + 1) + " · " + (int) (mTransfer * 100) + "%");
+            setProgress(mTransfer);
+        } else {
+            setPage(mIndex + 1);
+            setProgress(PROGRESS_INDETERMINATE);
+        }
     }
 
     public void setProgress(float progress) {

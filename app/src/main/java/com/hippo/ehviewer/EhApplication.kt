@@ -22,7 +22,7 @@ import android.text.method.LinkMovementMethod
 import android.util.Log
 import android.view.View
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.collection.LruCache
 import coil3.ImageLoader
@@ -156,7 +156,7 @@ class EhApplication :
         }
         val activity = topActivity
         activity?.runOnUiThread {
-            val dialog = AlertDialog.Builder(activity)
+            val dialog = MaterialAlertDialogBuilder(activity)
                 .setMessage(loadHtml(html))
                 .setPositiveButton(android.R.string.ok, null)
                 .create()
@@ -226,6 +226,7 @@ class EhApplication :
             add(DownloadThumbInterceptor)
         }
         crossfade(300)
+        // Keep Coil's normal capacity across UI_HIDDEN; actual trim callbacks still apply.
         diskCache(thumbCache)
         if (BuildConfig.DEBUG) logger(DebugLogger())
     }.build()
@@ -266,6 +267,8 @@ class EhApplication :
 
         val coilOkHttpClient by lazy {
             nonCacheOkHttpClient.newBuilder()
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     val request = chain.request()
                     val newRequest = request.newBuilder()
@@ -279,14 +282,16 @@ class EhApplication :
         // Never use this okhttp client to download large blobs!!!
         val okHttpClient by lazy {
             nonCacheOkHttpClient.newBuilder()
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 .cache(Cache(FileSystem.SYSTEM, cacheDir / "http_cache", 20 * 1024 * 1024))
                 .build()
         }
 
         val galleryDetailCache by lazy {
             LruCache<Long, GalleryDetail>(25).also {
-                favouriteStatusRouter.addListener { gid, slot ->
-                    it[gid]?.favoriteSlot = slot
+                favouriteStatusRouter.addListener { gid, update ->
+                    it[gid]?.let(update::applyTo)
                 }
             }
         }

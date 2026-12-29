@@ -19,43 +19,72 @@ package com.hippo.ehviewer;
 import android.annotation.SuppressLint;
 
 import com.hippo.ehviewer.client.data.GalleryInfo;
-import com.hippo.yorozuya.IntIdGenerator;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class FavouriteStatusRouter {
-    private static final String KEY_DATA_MAP_NEXT_ID = "data_map_next_id";
-
-    private final IntIdGenerator idGenerator = new IntIdGenerator(Settings.getInt(KEY_DATA_MAP_NEXT_ID, 0));
-    @SuppressLint("UseSparseArrays")
-    private final HashMap<Integer, Map<Long, GalleryInfo>> maps = new HashMap<>();
-
     private final List<Listener> listeners = new ArrayList<>();
 
-    public int saveDataMap(Map<Long, GalleryInfo> map) {
-        int id = idGenerator.nextId();
-        maps.put(id, map);
-        Settings.putInt(KEY_DATA_MAP_NEXT_ID, idGenerator.nextId());
-        return id;
+    // Cached page data outlives its view. Index the models, not their adapters or scenes.
+    private final ReferenceQueue<GalleryInfo> expired = new ReferenceQueue<>();
+    @SuppressLint("UseSparseArrays")
+    private final HashMap<Long, List<Row>> rows = new HashMap<>();
+
+    private static final class Row extends WeakReference<GalleryInfo> {
+        final long gid;
+
+        Row(GalleryInfo info, ReferenceQueue<GalleryInfo> queue) {
+            super(info, queue);
+            gid = info.getGid();
+        }
     }
 
-    public Map<Long, GalleryInfo> restoreDataMap(int id) {
-        return maps.remove(id);
+    private void prune() {
+        Row row;
+        while ((row = (Row) expired.poll()) != null) {
+            List<Row> group = rows.get(row.gid);
+            group.remove(row);
+            if (group.isEmpty()) rows.remove(row.gid);
+        }
     }
 
-    public void modifyFavourites(long gid, int slot) {
-        for (Map<Long, GalleryInfo> map : maps.values()) {
-            GalleryInfo info = map.get(gid);
-            if (info != null) {
-                info.setFavoriteSlot(slot);
+    public void track(GalleryInfo info) {
+        prune();
+        List<Row> group = rows.get(info.getGid());
+        if (group == null) {
+            group = new ArrayList<>(1);
+            rows.put(info.getGid(), group);
+        }
+        for (Row row : group) {
+            if (row.get() == info) return;
+        }
+        group.add(new Row(info, expired));
+    }
+
+    public void modifyFavourites(long gid, int slot, String name) {
+        publish(gid, info -> info.updateFavorite(slot, name));
+    }
+
+    public interface Update {
+        void applyTo(GalleryInfo info);
+    }
+
+    public void publish(long gid, Update update) {
+        prune();
+        List<Row> group = rows.get(gid);
+        if (group != null) {
+            for (Row row : group) {
+                GalleryInfo info = row.get();
+                if (info != null && info.getGid() == gid) update.applyTo(info);
             }
         }
 
         for (Listener listener : listeners) {
-            listener.onModifyFavourites(gid, slot);
+            listener.onModifyFavourites(gid, update);
         }
     }
 
@@ -68,6 +97,6 @@ public class FavouriteStatusRouter {
     }
 
     public interface Listener {
-        void onModifyFavourites(long gid, int slot);
+        void onModifyFavourites(long gid, Update update);
     }
 }

@@ -14,7 +14,13 @@
   ~ limitations under the License.
   -->
 
-<merge xmlns:android="http://schemas.android.com/apk/res/android">
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <TextView
+        style="@style/SearchFormNote"
+        android:layout_marginBottom="0dp"
+        android:text="@string/search_image_hint" />
 
     <com.hippo.widget.FixedAspectImageView
         android:id="@+id/preview"
@@ -22,16 +28,29 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:adjustViewBounds="true"
+        android:contentDescription="@string/search_image_preview"
         android:maxWidth="@dimen/image_search_max_size"
         android:maxHeight="@dimen/image_search_max_size"
-        android:visibility="gone" />
+        android:scaleType="fitCenter"
+        android:visibility="gone"
+        app:shapeAppearanceOverlay="@style/SearchPreviewShape" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/select_image"
         style="@style/Widget.MaterialComponents.Button"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:text="@string/select_image" />
-
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:letterSpacing="0"
+        android:minHeight="48dp"
+        android:singleLine="false"
+        android:text="@string/select_image"
+        android:textAllCaps="false"
+        android:textColor="@android:color/white"
+        app:backgroundTint="@color/action_fill"
+        app:cornerRadius="@dimen/surface_radius"
+        app:icon="@drawable/v_plus_dark_x24"
+        app:iconGravity="textStart"
+        app:iconTint="@android:color/white" />
 </merge>

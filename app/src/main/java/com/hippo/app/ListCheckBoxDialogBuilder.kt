@@ -24,6 +24,7 @@ import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.ListView
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hippo.ehviewer.R
 import com.hippo.yorozuya.ViewUtils
 
@@ -34,7 +35,7 @@ class ListCheckBoxDialogBuilder(
     listener: (ListCheckBoxDialogBuilder?, AlertDialog?, Int) -> Unit,
     checkText: String?,
     checked: Boolean,
-) : AlertDialog.Builder(
+) : MaterialAlertDialogBuilder(
     context,
 ) {
     private val mCheckBox: CheckBox

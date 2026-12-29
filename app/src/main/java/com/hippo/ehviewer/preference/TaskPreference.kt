@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.util.AttributeSet
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.ui.SettingsActivity
@@ -40,7 +41,7 @@ abstract class TaskPreference(
         builder.setTitle(jobTitle)
             .setMessage(R.string.settings_download_task_confirm)
             .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                mDialog = AlertDialog.Builder(context)
+                mDialog = MaterialAlertDialogBuilder(context)
                     .setTitle(null)
                     .setView(R.layout.preference_dialog_task)
                     .setCancelable(false)

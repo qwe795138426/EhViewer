@@ -19,16 +19,64 @@ package com.hippo.ehviewer.coil
 
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import com.hippo.ehviewer.client.isNormalPreviewKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 object MergeInterceptor : Interceptor {
     private val mutex = NamedMutex<String>()
+    private class Flight(val source: Interceptor.Chain, val result: Deferred<ImageResult>, var users: Int = 0)
+    private val covers = HashMap<Pair<String, String>, Flight>()
+
+    private suspend fun cover(chain: Interceptor.Chain, key: Pair<String, String>): ImageResult {
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        // The transfer belongs to all subscribers, not to the first recycled view.
+        val flight = synchronized(covers) {
+            covers.getOrPut(key) {
+                Flight(chain, CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) { chain.proceed() })
+            }.also { it.users++ }
+        }
+        val result = try {
+            flight.result.await()
+        } finally {
+            val last = synchronized(covers) {
+                if (--flight.users == 0) covers.remove(key) else null
+            }
+            last?.result?.cancel()
+        }
+        val source = flight.source
+        if (source === chain) return result
+        val request = chain.request
+        return when (result) {
+            is ErrorResult -> result.copy(request = request)
+            is SuccessResult -> if (result.image.shareable && source.size == chain.size &&
+                source.request.scale == request.scale && source.request.precision == request.precision
+            ) {
+                result.copy(request = request, dataSource = DataSource.MEMORY)
+            } else {
+                // Different sizes and animated images need Coil's own cache/decoder checks.
+                chain.proceed()
+            }
+        }
+    }
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val req = chain.request
-        val key = req.memoryCacheKey?.takeIf { it.isNormalPreviewKey }
+        val cacheKey = req.memoryCacheKey
+        val data = req.data
+        if (cacheKey != null && cacheKey.startsWith("thumb:") && cacheKey == req.diskCacheKey && data is String) {
+            return cover(chain, cacheKey to data)
+        }
+        val key = cacheKey?.takeIf { it.isNormalPreviewKey }
         return if (key != null) {
             val (result, suspended) = mutex.withLockNeedSuspend(key) { chain.proceed() }
             when (result) {

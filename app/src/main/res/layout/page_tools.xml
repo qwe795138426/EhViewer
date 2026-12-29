@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.hippo.ehviewer.widget.PageTools xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/fab_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:fitsSystemWindowsInsets="top|bottom">
+
+    <View
+        android:id="@+id/tools_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#4D081B18"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <ScrollView
+        android:id="@+id/tools_card"
+        android:layout_width="268dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="76dp"
+        android:background="@drawable/tools_card"
+        android:elevation="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="6dp">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tool_drawer"
+                style="@style/ToolRow" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tool_date"
+                style="@style/ToolRow" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tool_last"
+                style="@style/ToolRow" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tool_refresh"
+                style="@style/ToolRow" />
+        </LinearLayout>
+    </ScrollView>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/tools_toggle"
+        style="@style/Widget.FloatingActionButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="@dimen/corner_fab_margin"
+        android:contentDescription="@string/browse_tools"
+        app:srcCompat="@drawable/browse_tools" />
+</com.hippo.ehviewer.widget.PageTools>

@@ -54,7 +54,10 @@ import com.hippo.ehviewer.client.parser.VoteTagParser
 import com.hippo.network.StatusCodeException
 import java.io.File
 import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import okhttp3.FormBody
@@ -124,8 +127,13 @@ private fun rethrowExactly(code: Int, body: String, e: Throwable) {
     throw e
 }
 
-private suspend inline fun <T> Request.Builder.executeAndParsingWith(block: String.() -> T): T = okHttpClient.newCall(this.build()).executeAsync().use { response ->
+private suspend inline fun <T> Request.Builder.executeAndParsingWith(block: String.() -> T): T =
+    executeAndParsingWith(false, block)
+
+private suspend inline fun <T> Request.Builder.executeAndParsingWith(strict: Boolean, block: String.() -> T): T = okHttpClient.newCall(this.build()).executeAsync().use { response ->
     val body = response.body.string()
+    if (strict && !response.isSuccessful) throw StatusCodeException(response.code)
+    if (strict && body.isBlank()) throw EhException(R.string.error_parse_error)
     runCatching {
         block(body)
     }.onFailure {
@@ -201,7 +209,6 @@ object EhEngine {
 
     suspend fun getGalleryList(url: String): GalleryListParser.Result {
         val referer = EhUrl.referer
-        Log.d(TAG, url)
         return EhRequestBuilder(url, referer).executeAndParsingWith(GalleryListParser::parse)
             .apply { fillGalleryList(galleryInfoList, url, true) }
     }
@@ -255,8 +262,7 @@ object EhEngine {
 
     suspend fun getGalleryDetail(url: String): GalleryDetail {
         val referer = EhUrl.referer
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, referer).executeAndParsingWith {
+        return EhRequestBuilder(url, referer).executeAndParsingWith(strict = true) {
             EventPaneParser.parse(this)?.let {
                 application.showEventPane(it)
             }
@@ -280,6 +286,7 @@ object EhEngine {
         token: String?,
         rating: Float,
     ): RateGalleryParser.Result {
+        if (apiUid < 0 || apiKey.isNullOrBlank() || token.isNullOrBlank()) throw EhException(R.string.error_please_login_first)
         val json = JSONObject()
         json.put("method", "rategallery")
         json.put("apiuid", apiUid)
@@ -294,32 +301,20 @@ object EhEngine {
         Log.d(TAG, url)
         return EhRequestBuilder(url, referer, origin)
             .post(requestBody)
-            .executeAndParsingWith(RateGalleryParser::parse)
+            .executeAndParsingWith(true, RateGalleryParser::parse)
     }
 
-    suspend fun commentGallery(
-        url: String?,
-        comment: String,
-        id: String?,
-    ): GalleryCommentList {
-        val builder = FormBody.Builder()
-        if (id == null) {
-            builder.add("commenttext_new", comment)
-        } else {
-            builder.add("commenttext_edit", comment)
-            builder.add("edit_comment", id)
-        }
+    internal suspend fun commentGallery(url: String?, submission: CommentSubmission): GalleryCommentList {
         val origin = EhUrl.origin
-        Log.d(TAG, url!!)
+        if (url.isNullOrBlank()) throw EhException(R.string.error_invalid_url)
         return EhRequestBuilder(url, url, origin)
-            .post(builder.build())
-            .executeAndParsingWith {
+            .post(submission.form())
+            .executeAndParsingWith(strict = true) {
                 val document = Jsoup.parse(this)
-                val elements = document.select("#chd + p")
-                if (elements.isNotEmpty()) {
-                    throw EhException(elements[0].text())
-                }
-                GalleryDetailParser.parseComments(document)
+                document.selectFirst("#chd + p")?.let { throw CommentRejected(it.text()) }
+                val result = GalleryDetailParser.parseComments(document)
+                if (!submission.confirmedBy(result)) throw EhException(R.string.comment_unconfirmed)
+                result
             }
     }
 
@@ -348,10 +343,10 @@ object EhEngine {
 
     suspend fun getFavorites(
         url: String,
+        strict: Boolean = false,
     ): FavoritesParser.Result {
         val referer = EhUrl.referer
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, referer).executeAndParsingWith(FavoritesParser::parse)
+        return EhRequestBuilder(url, referer).executeAndParsingWith(strict, FavoritesParser::parse)
             .apply { fillGalleryList(galleryInfoList, url, false) }
     }
 
@@ -365,6 +360,7 @@ object EhEngine {
         dstCat: Int,
         note: String?,
     ) {
+        if (token.isNullOrBlank()) throw EhException(R.string.error_invalid_url)
         val catStr: String = when (dstCat) {
             -1 -> {
                 "favdel"
@@ -384,33 +380,89 @@ object EhEngine {
         builder.add("update", "1")
         val url = EhUrl.getAddFavorites(gid, token)
         val origin = EhUrl.origin
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, url, origin)
+        EhRequestBuilder(url, url, origin)
             .post(builder.build())
-            .executeAndParsingWith { }
+            .executeAndParsingWith(strict = true) { Unit }
+        val after = cloudSlot(gid, token) ?: throw EhException(R.string.error_parse_error)
+        if (dstCat == -1 && after >= 0) throw FavoriteStillPresent()
+        if (after != dstCat) throw EhException(R.string.error_parse_error)
     }
 
-    @Throws(Throwable::class)
-    suspend fun addFavoritesRange(
-        gidArray: LongArray,
-        tokenArray: Array<String?>,
-        dstCat: Int,
-    ): Void? {
-        check(gidArray.size == tokenArray.size)
-        var i = 0
-        val n = gidArray.size
-        while (i < n) {
-            addFavorites(gidArray[i], tokenArray[i], dstCat, null)
-            i++
-        }
-        return null
+    private suspend fun cloudSlot(gid: Long, token: String): Int? {
+        val url = EhUrl.getGalleryDetailUrl(gid, token)
+        return EhRequestBuilder(url, EhUrl.referer)
+            .header("Cache-Control", "no-cache")
+            .executeAndParsingWith(strict = true) { GalleryDetailParser.cloudSlot(this, gid, token) }
     }
 
-    suspend fun modifyFavorites(
+    internal class FavoriteStillPresent : EhException(R.string.remove_from_favorite_failure)
+
+    internal suspend fun removeFavorite(gid: Long, token: String?, source: Int) {
+        if (token.isNullOrBlank()) throw EhException(R.string.error_invalid_url)
+        // After an interrupted write, retry only if the same cloud entry still exists.
+        val before = cloudSlot(gid, token) ?: throw EhException(R.string.error_parse_error)
+        if (before == -1) return
+        if (source >= 0 && before != source) throw FavoriteStillPresent()
+        currentCoroutineContext().ensureActive()
+        addFavorites(gid, token, -1, null)
+    }
+
+    internal suspend fun moveFavorite(gid: Long, token: String, slot: Int): Boolean {
+        // A previous POST may have succeeded before a timeout. Do not submit it again.
+        val before = cloudSlot(gid, token) ?: return false
+        if (before != slot) addFavorites(gid, token, slot, null)
+        return true
+    }
+
+    internal data class CloudFavorite(val gid: Long, val token: String?, val source: Int)
+
+    internal data class FavoriteChanges(val confirmed: Set<Long>, val failed: Set<Long>)
+
+    // A POST returns just one page, possibly stale or filtered. Verify each GID against
+    // an authenticated detail page, including before retrying an interrupted write.
+    internal suspend fun modifyFavorites(
         url: String,
-        gidArray: LongArray,
+        selection: List<CloudFavorite>,
         dstCat: Int,
-    ): FavoritesParser.Result {
+        canDelete: (Long) -> Boolean,
+    ): FavoriteChanges {
+        require(dstCat in -1..9)
+        val confirmed = mutableSetOf<Long>()
+        val failed = mutableSetOf<Long>()
+        val pending = mutableMapOf<Long, String>()
+        try {
+            for ((gid, token, source) in selection.distinctBy { it.gid }) {
+                currentCoroutineContext().ensureActive()
+                if (token.isNullOrBlank()) continue
+                val before = cloudSlot(gid, token) ?: continue
+                when {
+                    before == dstCat -> confirmed.add(gid)
+                    before >= 0 && (source < 0 || before == source) -> pending[gid] = token
+                }
+            }
+            if (dstCat == -1) pending.keys.removeAll { !canDelete(it) }
+            if (pending.isNotEmpty()) {
+                currentCoroutineContext().ensureActive()
+                postFavorites(url, pending.keys, dstCat)
+                for ((gid, token) in pending) {
+                    currentCoroutineContext().ensureActive()
+                    when (cloudSlot(gid, token)) {
+                        dstCat -> confirmed.add(gid)
+                        null -> Unit // Unknown. Keep the previous slot.
+                        else -> failed.add(gid)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Stop on transport, authentication or quota errors. Never retry writes here.
+            currentCoroutineContext().ensureActive()
+        }
+        return FavoriteChanges(confirmed, failed)
+    }
+
+    private suspend fun postFavorites(url: String, gidArray: Set<Long>, dstCat: Int) {
         val catStr: String = when (dstCat) {
             -1 -> {
                 "delete"
@@ -429,11 +481,9 @@ object EhEngine {
         }
         builder.add("apply", "Apply")
         val origin = EhUrl.origin
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, url, origin)
+        EhRequestBuilder(url, url, origin)
             .post(builder.build())
-            .executeAndParsingWith(FavoritesParser::parse)
-            .apply { fillGalleryList(galleryInfoList, url, false) }
+            .executeAndParsingWith(strict = true) { Unit }
     }
 
     suspend fun getTorrentList(
@@ -442,8 +492,7 @@ object EhEngine {
         token: String?,
     ): List<TorrentParser.Result> {
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, referer).executeAndParsingWith(TorrentParser::parse)
+        return EhRequestBuilder(url, referer).executeAndParsingWith(true, TorrentParser::parse)
     }
 
     suspend fun getArchiveList(
@@ -452,9 +501,8 @@ object EhEngine {
         token: String?,
     ): ArchiveParser.Result {
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
-        Log.d(TAG, url)
-        return EhRequestBuilder(url, referer).executeAndParsingWith(ArchiveParser::parse)
-            .apply { funds = funds ?: getFunds() }
+        return EhRequestBuilder(url, referer).executeAndParsingWith(true, ArchiveParser::parse)
+            .apply { if (archiveList.isNotEmpty() && funds == null) funds = getFunds() }
     }
 
     suspend fun downloadArchive(
@@ -480,15 +528,14 @@ object EhEngine {
         val url = EhUrl.getDownloadArchive(gid, token)
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
         val origin = EhUrl.origin
-        Log.d(TAG, url)
         val request = EhRequestBuilder(url, referer, origin)
             .post(builder.build())
-        var result = request.executeAndParsingWith(ArchiveParser::parseArchiveUrl)
+        var result = request.executeAndParsingWith(true, ArchiveParser::parseArchiveUrl)
         if (!isHAtH) {
             if (result == null) {
                 // Wait for the server to prepare archives
                 delay(1000)
-                result = request.executeAndParsingWith(ArchiveParser::parseArchiveUrl)
+                result = request.executeAndParsingWith(true, ArchiveParser::parseArchiveUrl)
                 if (result == null) {
                     throw EhException("Archive unavailable")
                 }

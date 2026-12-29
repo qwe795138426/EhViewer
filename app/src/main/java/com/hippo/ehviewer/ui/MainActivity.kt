@@ -27,7 +27,6 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
 import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
@@ -37,7 +36,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.IdRes
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.getSystemService
@@ -79,6 +78,7 @@ import com.hippo.unifile.UniFile
 import com.hippo.unifile.sha1
 import com.hippo.util.addTextToClipboard
 import com.hippo.util.getClipboardManager
+import com.hippo.util.getParcelableCompat
 import com.hippo.util.getParcelableExtraCompat
 import com.hippo.util.getUrlFromClipboard
 import com.hippo.util.isAtLeastQ
@@ -97,6 +97,8 @@ class MainActivity :
         }
     private lateinit var connectivityManager: ConnectivityManager
     private var mSnackBar: CoordinatorLayout? = null
+    // SnackbarManager only keeps weak references while the previous bar animates out.
+    private var latestTip: Snackbar? = null
     private var mDrawerLayout: DrawerLayout? = null
     private var mStageLayout: EhStageLayout? = null
     private var mNavView: NavigationView? = null
@@ -140,6 +142,24 @@ class MainActivity :
         return announcer
     }
 
+    // Keep only the latest parsed destination. Never cover the lock or setup flow.
+    internal var pendingDestination: Bundle? = null
+        private set
+
+    internal fun takeDestination(): Bundle? = pendingDestination.also { pendingDestination = null }
+
+    private fun openDestination(announcer: Announcer) {
+        val top = topSceneClass
+        if (top != null && SolidScene::class.java.isAssignableFrom(top)) {
+            pendingDestination = Bundle().apply {
+                putString(SolidScene.KEY_TARGET_SCENE, announcer.clazz.name)
+                putBundle(SolidScene.KEY_TARGET_ARGS, announcer.args)
+            }
+        } else {
+            startScene(processAnnouncer(announcer))
+        }
+    }
+
     private fun handleIntent(intent: Intent?): Boolean {
         if (intent == null) {
             return false
@@ -149,15 +169,15 @@ class MainActivity :
             val uri = intent.data ?: return false
             val announcer = EhUrlOpener.parseUrl(uri.toString())
             if (announcer != null) {
-                startScene(processAnnouncer(announcer))
+                openDestination(announcer)
                 return true
             }
         } else if (Intent.ACTION_SEND == action) {
             val type = intent.type
             if ("text/plain" == type) {
                 val builder = ListUrlBuilder()
-                builder.keyword = intent.getStringExtra(Intent.EXTRA_TEXT)
-                startScene(processAnnouncer(GalleryListScene.getStartAnnouncer(builder)))
+                builder.keyword = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() } ?: return false
+                openDestination(GalleryListScene.getStartAnnouncer(builder))
                 return true
             } else if (type != null && type.startsWith("image/")) {
                 val uri = intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
@@ -166,7 +186,7 @@ class MainActivity :
                         val builder = ListUrlBuilder()
                         builder.mode = ListUrlBuilder.MODE_IMAGE_SEARCH
                         builder.hash = it
-                        startScene(processAnnouncer(GalleryListScene.getStartAnnouncer(builder)))
+                        openDestination(GalleryListScene.getStartAnnouncer(builder))
                         return true
                     }
                 }
@@ -176,12 +196,8 @@ class MainActivity :
     }
 
     override fun onUnrecognizedIntent(intent: Intent?) {
-        val clazz = topSceneClass
-        if (clazz != null && SolidScene::class.java.isAssignableFrom(clazz)) {
-            // TODO the intent lost
-            return
-        }
         if (!handleIntent(intent)) {
+            if (sceneCount > 0 && isSolid) return
             var handleUrl = false
             if (intent != null && Intent.ACTION_VIEW == intent.action) {
                 handleUrl = true
@@ -195,13 +211,11 @@ class MainActivity :
                                 false,
                             )
                         }
-                        .show()
+                        .show().setOnDismissListener { if (sceneCount == 0) finish() }
                 }
             }
             if (0 == sceneCount) {
-                if (handleUrl) {
-                    finish()
-                } else {
+                if (!handleUrl || intent?.data == null) {
                     val args = Bundle()
                     args.putString(
                         GalleryListScene.KEY_ACTION,
@@ -213,9 +227,30 @@ class MainActivity :
         }
     }
 
-    override fun onStartSceneFromIntent(clazz: Class<*>, args: Bundle?): Announcer = processAnnouncer(Announcer(clazz).setArgs(args))
+    override fun onStartSceneFromIntent(clazz: Class<*>, args: Bundle?): Announcer? {
+        // Only UrlOpener and download notifications use this entry point.
+        args ?: return null
+        when (clazz) {
+            GalleryListScene::class.java -> {
+                if (args.getString(GalleryListScene.KEY_ACTION) != GalleryListScene.ACTION_LIST_URL_BUILDER) return null
+                val query = args.getParcelableCompat<ListUrlBuilder>(GalleryListScene.KEY_LIST_URL_BUILDER) ?: return null
+                if (query.mode !in ListUrlBuilder.MODE_NORMAL..ListUrlBuilder.MODE_TOPLIST) return null
+            }
+            GalleryDetailScene::class.java -> if (args.getString(GalleryDetailScene.KEY_ACTION) != GalleryDetailScene.ACTION_GID_TOKEN) return null
+            ProgressScene::class.java -> if (args.getString(ProgressScene.KEY_ACTION) != ProgressScene.ACTION_GALLERY_TOKEN) return null
+            DownloadsScene::class.java -> Unit
+            else -> return null
+        }
+        val target = Announcer(clazz).setArgs(args)
+        if (sceneCount > 0 && isSolid) {
+            openDestination(target)
+            return null
+        }
+        return processAnnouncer(target)
+    }
 
     override fun onCreate2(savedInstanceState: Bundle?) {
+        pendingDestination = savedInstanceState?.getBundle(KEY_DESTINATION)
         connectivityManager = getSystemService()!!
         setContentView(R.layout.activity_main)
         mSnackBar = ViewUtils.`$$`(this, R.id.snackbar) as CoordinatorLayout
@@ -230,7 +265,12 @@ class MainActivity :
             val headerLayout = mNavView!!.getHeaderView(0)
             mAvatar = ViewUtils.`$$`(headerLayout, R.id.avatar) as LoadImageView
             mDisplayName = ViewUtils.`$$`(headerLayout, R.id.display_name) as TextView
-            ViewUtils.`$$`(headerLayout, R.id.night_mode).setOnClickListener {
+            val night = headerLayout.findViewById<android.widget.ImageButton>(R.id.night_mode)
+            if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES != 0) {
+                night.setImageResource(R.drawable.browse_sun)
+                night.contentDescription = getString(R.string.browse_theme_light)
+            }
+            night.setOnClickListener {
                 val theme = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES <= 0
                 val target = if (((getSystemService(UI_MODE_SERVICE) as UiModeManager).nightMode == UiModeManager.MODE_NIGHT_YES) == theme) {
                     AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
@@ -281,10 +321,13 @@ class MainActivity :
             break
         }
         if (hasUnverified) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.app_link_not_verified_title)
-                .setMessage(R.string.app_link_not_verified_message)
+            val builder = MaterialAlertDialogBuilder(this)
+            val content = layoutInflater.inflate(R.layout.dialog_open_links, null)
+            val remember = content.findViewById<android.widget.CheckBox>(R.id.dont_ask_links)
+            builder.setTitle(R.string.app_link_not_verified_title)
+                .setView(content)
                 .setPositiveButton(R.string.open_settings) { _: DialogInterface?, _: Int ->
+                    if (remember.isChecked) Settings.putAppLinkVerifyTip(true)
                     try {
                         val intent = Intent(
                             android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
@@ -299,11 +342,8 @@ class MainActivity :
                         startActivity(intent)
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.dont_show_again) { _: DialogInterface?, _: Int ->
-                    Settings.putAppLinkVerifyTip(
-                        true,
-                    )
+                .setNegativeButton(R.string.link_later) { _, _ ->
+                    if (remember.isChecked) Settings.putAppLinkVerifyTip(true)
                 }
                 .show()
         }
@@ -315,7 +355,7 @@ class MainActivity :
         if (null == uniFile || uniFile.ensureDir()) {
             return
         }
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle(R.string.waring)
             .setMessage(R.string.invalid_download_location)
             .setPositiveButton(R.string.get_it, null)
@@ -346,12 +386,15 @@ class MainActivity :
         mNavCheckedItem = savedInstanceState.getInt(KEY_NAV_CHECKED_ITEM)
     }
 
-    override fun onSaveInstanceState(outState: Bundle, outPersistentState: PersistableBundle) {
-        super.onSaveInstanceState(outState, outPersistentState)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBundle(KEY_DESTINATION, pendingDestination)
         outState.putInt(KEY_NAV_CHECKED_ITEM, mNavCheckedItem)
     }
 
     override fun onDestroy() {
+        latestTip?.dismiss()
+        latestTip = null
         super.onDestroy()
         mDrawerLayout = null
         mNavView = null
@@ -468,15 +511,19 @@ class MainActivity :
         if (mAvatar == null || mDisplayName == null) {
             return
         }
+        mNavView?.getHeaderView(0)?.findViewById<TextView>(R.id.nav_site)?.text =
+            if (EhUtils.isExHentai) "ExHentai" else "E-Hentai"
         val avatarUrl = Settings.avatar
         if (TextUtils.isEmpty(avatarUrl)) {
-            mAvatar!!.load(R.drawable.default_avatar)
+            mAvatar!!.scaleType = android.widget.ImageView.ScaleType.CENTER
+            mAvatar!!.load(R.drawable.browse_book)
         } else {
+            mAvatar!!.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             mAvatar!!.load(avatarUrl!!, avatarUrl)
         }
         val displayName = Settings.displayName
         if (TextUtils.isEmpty(displayName)) {
-            mDisplayName!!.text = getString(R.string.default_display_name)
+            mDisplayName!!.text = getString(R.string.browse_guest)
         } else {
             mDisplayName!!.text = displayName
         }
@@ -514,12 +561,21 @@ class MainActivity :
 
     fun setNavCheckedItem(@IdRes resId: Int) {
         mNavCheckedItem = resId
-        mNavView?.run {
-            if (resId == 0) {
-                setCheckedItem(R.id.nav_stub)
-            } else {
-                setCheckedItem(resId)
+        mNavView?.let { selectDestination(it, resId) }
+    }
+
+    internal fun selectDestination(nav: NavigationView, id: Int) {
+        nav.setCheckedItem(if (id == 0) R.id.nav_stub else id)
+        for (i in 0 until nav.menu.size()) {
+            val item = nav.menu.getItem(i)
+            if (!item.isVisible || !item.isCheckable) continue
+            val mark = item.actionView ?: android.widget.ImageView(nav.context).apply {
+                setImageResource(R.drawable.v_check_dark_x24)
+                imageTintList = nav.itemIconTintList
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                item.actionView = this
             }
+            mark.isVisible = item.itemId == id
         }
     }
 
@@ -535,11 +591,18 @@ class MainActivity :
      */
     fun showTip(message: CharSequence, length: Int) {
         if (mSnackBar != null && !isDrawerOpen) {
-            Snackbar.make(
+            val tip = Snackbar.make(
                 mSnackBar!!,
                 message,
                 if (length == BaseScene.LENGTH_LONG) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT,
-            ).show()
+            ).setTextMaxLines(4)
+            tip.addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(bar: Snackbar, event: Int) {
+                    if (latestTip === bar) latestTip = null
+                }
+            })
+            latestTip = tip
+            tip.show()
         } else {
             Toast.makeText(
                 this,
@@ -562,6 +625,7 @@ class MainActivity :
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
         // Don't select twice
         if (item.isChecked) {
+            mDrawerLayout?.closeDrawers()
             return false
         }
         val id = item.itemId
@@ -615,10 +679,11 @@ class MainActivity :
         if (id != R.id.nav_stub) {
             mDrawerLayout?.closeDrawers()
         }
-        return true
+        return id != R.id.nav_settings
     }
 
     companion object {
+        private const val KEY_DESTINATION = "pending_destination"
         private const val KEY_NAV_CHECKED_ITEM = "nav_checked_item"
 
         init {

@@ -36,7 +36,7 @@ abstract class ToolbarScene : BaseScene() {
         savedInstanceState: Bundle?,
     ): View? = null
 
-    override var needWhiteStatusBar = false
+    override var needWhiteStatusBar = true
 
     override fun onCreateView(
         inflater: LayoutInflater,

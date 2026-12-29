@@ -46,11 +46,15 @@
     <dimen name="gallery_grid_margin_v">4dp</dimen>
 
     <!-- 8dp - 4dp, 4dp for card padding -->
-    <dimen name="gallery_search_bar_margin_h">6dp</dimen>
+    <dimen name="surface_radius">8dp</dimen>
+    <dimen name="book_gutter">3dp</dimen>
+    <dimen name="category_dot">5dp</dimen>
+    <dimen name="gallery_search_bar_margin_h">7dp</dimen>
     <!-- 12dp - 4dp, 4dp for card padding -->
     <dimen name="gallery_search_bar_margin_v">8dp</dimen>
 
     <dimen name="gallery_padding_top_search_bar">64dp</dimen>
+    <dimen name="filter_summary_height">48dp</dimen>
     <dimen name="gallery_padding_bottom_fab">80dp</dimen>
 
     <!-- 4dp - 4dp, 4dp for card padding -->
@@ -73,7 +77,7 @@
     <dimen name="add_thickness">2dp</dimen>
 
     <!-- CategoryTable -->
-    <dimen name="category_table_item_height">40dp</dimen>
+    <dimen name="category_table_item_height">48dp</dimen>
     <dimen name="category_table_item_margin">4dp</dimen>
 
     <!-- AdvanceSearchTable -->
@@ -122,9 +126,9 @@
     <dimen name="gallery_content_margin_h">4dp</dimen>
     <dimen name="gallery_content_margin_v">4dp</dimen>
     <dimen name="gallery_page_min_height">365dp</dimen>
-    <dimen name="gallery_page_info_interval">24dp</dimen>
-    <dimen name="gallery_progress_size">56dp</dimen>
-    <dimen name="gallery_page_text_size">56sp</dimen>
-    <dimen name="gallery_error_text_size">24sp</dimen>
+    <dimen name="gallery_page_info_interval">12dp</dimen>
+    <dimen name="gallery_progress_size">36dp</dimen>
+    <dimen name="gallery_page_text_size">20sp</dimen>
+    <dimen name="gallery_error_text_size">16sp</dimen>
 
 </resources>

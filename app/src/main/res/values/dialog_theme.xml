@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scope Material 3 to dialogs. Keep the host's day/night/black surface and typography. -->
+    <style name="GalleryDialogOverlay" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/GalleryDialog</item>
+        <item name="android:windowElevation">3dp</item>
+        <item name="colorSurface">?attr/contentColorPrimary</item>
+        <item name="colorOnSurface">@color/gallery_title</item>
+        <item name="colorOnSurfaceVariant">@color/gallery_meta</item>
+        <item name="colorPrimary">@color/action_ink</item>
+        <item name="colorControlActivated">@color/action_ink</item>
+        <item name="colorOutline">@color/gallery_meta</item>
+        <item name="colorSurfaceVariant">@color/surface_edge</item>
+        <item name="colorSecondaryContainer">@color/action_tone</item>
+        <item name="colorOnSecondaryContainer">@color/action_ink</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Material3.BodyMedium</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.Material3.BodyLarge</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.Material3.LabelLarge</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/GalleryDialogTitle</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/GalleryDialogBody</item>
+        <item name="buttonBarButtonStyle">@style/GalleryDialogAction</item>
+        <item name="buttonBarNegativeButtonStyle">@style/GalleryDialogAction</item>
+        <item name="buttonBarNeutralButtonStyle">@style/GalleryDialogAction</item>
+        <item name="buttonBarPositiveButtonStyle">@style/GalleryDialogAction.Primary</item>
+    </style>
+
+    <style name="GalleryDialog" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/GalleryDialogShape</item>
+        <item name="backgroundTint">?attr/contentColorPrimary</item>
+        <item name="backgroundInsetStart">16dp</item>
+        <item name="backgroundInsetEnd">16dp</item>
+    </style>
+    <style name="GalleryDialogShape" parent="ShapeAppearance.Material3.Corner.Medium">
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="GalleryDialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textAppearance">@style/TextAppearance.Material3.TitleLarge</item>
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:maxLines">4</item>
+    </style>
+    <style name="GalleryDialogBody" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:textAppearance">@style/TextAppearance.Material3.BodyMedium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textColor">@color/gallery_meta</item>
+    </style>
+    <style name="GalleryDialogAction" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textAppearance">@style/TextAppearance.Material3.LabelLarge</item>
+        <item name="android:textColor">@color/action_ink</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:maxLines">3</item>
+        <item name="cornerRadius">@dimen/surface_radius</item>
+        <item name="rippleColor">@color/surface_ripple</item>
+    </style>
+    <style name="GalleryDialogAction.Primary">
+        <item name="backgroundTint">@color/action_tone</item>
+        <item name="android:paddingHorizontal">16dp</item>
+    </style>
+    <style name="PanelInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/surface_radius</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/surface_radius</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/surface_radius</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/surface_radius</item>
+        <item name="boxStrokeColor">@color/panel_outline</item>
+        <item name="hintTextColor">@color/action_ink</item>
+    </style>
+</resources>

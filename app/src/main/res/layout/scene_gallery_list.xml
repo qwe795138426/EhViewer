@@ -27,6 +27,52 @@
         android:layout_height="match_parent"
         app:fitsSystemWindowsInsets="top|bottom" />
 
+    <Button
+        android:id="@+id/show_finished_results"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginHorizontal="16dp"
+        android:minHeight="48dp"
+        android:text="@string/show_finished_results"
+        android:textAllCaps="false"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="80dp"
+        android:layout_marginBottom="12dp"
+        app:fitsSystemWindowsInsets="bottom">
+
+        <Button
+            android:id="@+id/results_prev"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="10dp"
+            android:letterSpacing="0"
+            android:contentDescription="@string/results_prev_description"
+            android:minHeight="48dp"
+            android:text="@string/results_prev"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/results_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:paddingHorizontal="10dp"
+            android:letterSpacing="0"
+            android:contentDescription="@string/results_next_description"
+            android:minHeight="48dp"
+            android:text="@string/results_next"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+    </LinearLayout>
+
     <com.hippo.ehviewer.widget.SearchLayout
         android:id="@+id/search_layout"
         android:layout_width="match_parent"
@@ -35,51 +81,14 @@
 
     <com.hippo.ehviewer.widget.SearchBar
         android:id="@+id/search_bar"
-        style="@style/CardView.Normal"
+        style="@style/CardView.Search"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/gallery_search_bar_margin_h"
         android:layout_marginVertical="@dimen/gallery_search_bar_margin_v"
         app:layout_fitsSystemWindowsInsets="top|bottom" />
 
-    <com.hippo.widget.FabLayout
-        android:id="@+id/fab_layout"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:paddingRight="@dimen/corner_fab_margin"
-        android:paddingBottom="@dimen/corner_fab_margin"
-        app:fitsSystemWindowsInsets="top|bottom">
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            style="@style/Widget.FloatingActionButton.Accent.Mini"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:srcCompat="@drawable/v_magnify_x24" />
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            style="@style/Widget.FloatingActionButton.Accent.Mini"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:srcCompat="@drawable/v_go_to_dark_x24" />
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            style="@style/Widget.FloatingActionButton.Accent.Mini"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:srcCompat="@drawable/v_last_page_x24" />
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            style="@style/Widget.FloatingActionButton.Accent.Mini"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:srcCompat="@drawable/v_refresh_dark_x24" />
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            style="@style/Widget.FloatingActionButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
-
-    </com.hippo.widget.FabLayout>
+    <include layout="@layout/page_tools" />
 
     <com.hippo.widget.FabLayout
         android:layout_width="match_parent"

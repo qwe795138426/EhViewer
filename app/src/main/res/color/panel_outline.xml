@@ -1,0 +1,5 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="@color/action_ink" />
+    <item android:state_hovered="true" android:color="@color/action_ink" />
+    <item android:color="@color/gallery_meta" android:alpha="0.65" />
+</selector>

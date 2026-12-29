@@ -18,8 +18,11 @@
     style="@style/CardMessage"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp"
-    android:background="@drawable/round_side_rect"
-    android:paddingHorizontal="12dp"
+    android:layout_margin="2dp"
+    android:minHeight="48dp"
+    android:minWidth="48dp"
+    android:gravity="center"
+    android:background="@drawable/tag_surface"
+    android:paddingHorizontal="8dp"
     android:paddingVertical="4dp"
-    android:textColor="@android:color/white" />
+    android:textColor="@color/action_ink" />

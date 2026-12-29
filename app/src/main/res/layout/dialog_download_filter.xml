@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="22dp"
+        android:paddingTop="6dp">
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/download_query_input_layout"
+            style="@style/PanelInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/history_search_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/download_query"
+                style="@style/FixedLineHeightEditText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:singleLine="true"
+                android:inputType="text"
+                android:imeOptions="actionSearch" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.hippo.ehviewer.widget.ReaderOption
+            android:id="@+id/download_status"
+            style="@style/ReaderPanelChoice"
+            android:text="@string/download_filter_state" />
+    </LinearLayout>
+</ScrollView>

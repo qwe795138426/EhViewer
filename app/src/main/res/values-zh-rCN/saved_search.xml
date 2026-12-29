@@ -1,0 +1,7 @@
+<resources>
+    <string name="saved_options">快速搜索选项</string>
+    <string name="saved_location">已存列表位置</string>
+    <string name="saved_failure">快速搜索操作失败，请重新打开侧栏后再试。</string>
+    <string name="saved_up">上移</string>
+    <string name="saved_down">下移</string>
+</resources>

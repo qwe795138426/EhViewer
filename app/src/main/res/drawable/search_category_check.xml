@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:constantSize="true">
+    <item android:state_checked="true">
+        <vector android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="@color/action_fill"
+                android:pathData="M6,1H18Q23,1 23,6V18Q23,23 18,23H6Q1,23 1,18V6Q1,1 6,1Z" />
+            <path android:fillColor="@android:color/white" android:pathData="@string/pd_check" />
+        </vector>
+    </item>
+    <item>
+        <shape>
+            <size android:width="18dp" android:height="18dp" />
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="4dp" />
+            <stroke android:width="1dp" android:color="@color/gallery_meta" />
+        </shape>
+    </item>
+</selector>

@@ -886,6 +886,20 @@ class ScrollLayoutManager extends GalleryView.LayoutManager {
         return null;
     }
 
+    void reportVisiblePages() {
+        int first = Integer.MAX_VALUE;
+        int last = -1;
+        int height = mGalleryView.getHeight();
+        for (GalleryPageView page : mPages) {
+            Rect bounds = page.bounds();
+            if (bounds.bottom > 0 && bounds.top < height) {
+                first = Math.min(first, page.getIndex());
+                last = Math.max(last, page.getIndex());
+            }
+        }
+        if (last >= 0) mAdapter.onViewport(first, last);
+    }
+
     @Override
     public int getCurrentIndex() {
         int index = GalleryPageView.INVALID_INDEX;

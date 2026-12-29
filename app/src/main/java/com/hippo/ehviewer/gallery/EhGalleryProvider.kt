@@ -15,11 +15,19 @@
  */
 package com.hippo.ehviewer.gallery
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.PowerManager
+import android.os.SystemClock
+import com.hippo.ehviewer.EhApplication.Companion.application
+import com.hippo.ehviewer.GetText
+import com.hippo.ehviewer.R
+import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.obtainSpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.releaseSpiderQueen
-import com.hippo.ehviewer.spider.SpiderQueen.OnSpiderListener
+import com.hippo.ehviewer.spider.SpiderQueen.ReaderListener
 import com.hippo.image.Image
 import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.SimpleHandler
@@ -27,8 +35,38 @@ import java.util.Locale
 
 class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     GalleryProvider2(),
-    OnSpiderListener {
+    ReaderListener {
     private lateinit var mSpiderQueen: SpiderQueen
+    private val configuredCount = Settings.preloadImage.coerceIn(0, 100)
+    private val smartPreload = Settings.smartPreload
+    private var refreshAt = 0L
+    private var limit = 0
+    private var parallelPreload = false
+    private val window = ReadingWindow()
+    private val pending = mutableSetOf<Int>()
+    private val requested = mutableSetOf<Int>()
+    // A preload can stall after its only progress event, before a visible request exists.
+    private val partial = mutableMapOf<Int, Float>()
+    private var bindingsChanged = false
+
+    private val preloadCount: Int
+        get() {
+            if (!smartPreload || configuredCount == 0) return configuredCount
+            val now = SystemClock.elapsedRealtime()
+            if (now >= refreshAt) {
+                val saving = application.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+                val connectivity = application.getSystemService(ConnectivityManager::class.java)
+                val metered = connectivity?.isActiveNetworkMetered != false
+                val network = connectivity?.let { it.getNetworkCapabilities(it.activeNetwork) }
+                parallelPreload = !saving && !metered && network != null &&
+                    network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                    network.linkDownstreamBandwidthKbps >= 10_000
+                limit = if (saving) 0 else if (metered) 1 else configuredCount
+                refreshAt = now + 2000L
+            }
+            return limit
+        }
+
     override fun start() {
         mSpiderQueen = obtainSpiderQueen(mGalleryInfo, SpiderQueen.MODE_READ)
         mSpiderQueen.addOnSpiderListener(this)
@@ -37,7 +75,8 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     override fun stop() {
         super.stop()
         mSpiderQueen.removeOnSpiderListener(this)
-        // Activity recreate may called, so wait 3000s
+        mSpiderQueen.readerStopped()
+        // Keep the shared queen alive for three seconds during activity recreation.
         SimpleHandler.getInstance().postDelayed(ReleaseTask(mSpiderQueen), 3000)
     }
 
@@ -86,13 +125,49 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     override val size: Int
         get() = mSpiderQueen.size
 
+    override fun bindPage(index: Int) {
+        if (isCached(index)) {
+            request(index)
+        } else {
+            pending.add(index)
+            bindingsChanged = true
+        }
+    }
+
+    override fun onViewport(first: Int, last: Int) {
+        if (first < 0 || last !in first until size) return
+        if (!window.move(first, last) && !bindingsChanged) return
+        bindingsChanged = false
+        // Layout managers can keep an offscreen view bound. It must not block a new viewport.
+        requested.removeAll { index ->
+            if (index in first..last) return@removeAll false
+            invalidateRequest(index)
+            mSpiderQueen.cancelRequest(index)
+            pending.add(index)
+            true
+        }
+        for (index in first..last) {
+            // A bound neighbor can still own a texture after its LRU entry was evicted.
+            if (pending.remove(index) && !isPageLoaded(index)) {
+                requested.add(index)
+                request(index)
+            }
+        }
+        val nearby = window.neighbors(size, preloadCount)
+        val low = nearby.minOrNull()?.coerceAtMost(first) ?: first
+        val high = nearby.maxOrNull()?.coerceAtLeast(last) ?: last
+        mSpiderQueen.preloadPages(nearby.filterNot(::isCached), low to high, parallelPreload)
+    }
+
     override fun onRequest(index: Int) {
-        notifyPageWait(index)
+        synchronized(partial) {
+            partial[index]?.let { notifyPagePercent(index, it) }
+        }
         mSpiderQueen.request(index)
     }
 
     override fun onForceRequest(index: Int) {
-        notifyPageWait(index)
+        synchronized(partial) { partial.remove(index) }
         mSpiderQueen.forceRequest(index)
     }
 
@@ -102,6 +177,9 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
         get() = mSpiderQueen.isReady
 
     override fun onCancelRequest(index: Int) {
+        pending.remove(index)
+        requested.remove(index)
+        bindingsChanged = true
         mSpiderQueen.cancelRequest(index)
     }
 
@@ -115,12 +193,17 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
         receivedSize: Long,
         bytesRead: Int,
     ) {
-        if (contentLength > 0) {
-            notifyPagePercent(index, receivedSize.toFloat() / contentLength)
+        synchronized(partial) {
+            val fraction = if (contentLength > 0) receivedSize.toFloat() / contentLength else -1f
+            if (fraction > 0f && fraction < 1f) partial[index] = fraction else partial.remove(index)
+            if (fraction >= 0f) notifyPagePercent(index, fraction)
         }
     }
 
-    override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {}
+    override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {
+        synchronized(partial) { partial.remove(index) }
+        notifyPagePercent(index, 1f)
+    }
 
     override fun onPageFailure(
         index: Int,
@@ -129,7 +212,8 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
         downloaded: Int,
         total: Int,
     ) {
-        notifyPageFailed(index, error)
+        synchronized(partial) { partial.remove(index) }
+        notifyPageFailed(index, error?.takeIf(String::isNotBlank) ?: GetText.getString(R.string.error_unknown))
     }
 
     override fun onFinish(finished: Int, downloaded: Int, total: Int) {}
@@ -138,11 +222,7 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     }
 
     override fun onGetImageFailure(index: Int, error: String?) {
-        notifyPageFailed(index, error)
-    }
-
-    override fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>) {
-        mSpiderQueen.preloadPages(pages, pair)
+        notifyPageFailed(index, error ?: GetText.getString(R.string.error_decoding_failed))
     }
 
     private class ReleaseTask(private var mSpiderQueen: SpiderQueen?) : Runnable {

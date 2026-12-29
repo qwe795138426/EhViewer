@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/contentColorPrimary"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingVertical="16dp">
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/download_filter"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="18sp"
+                    android:accessibilityHeading="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/quick_reset"
+                    style="@style/PanelAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/settings_eh_reset" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/quick_query"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="?android:attr/textColorSecondary" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/quick_selected_filters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:chipSpacingVertical="0dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+
+                <TextView
+                    style="@style/QuickFilterLabel"
+                    android:layout_width="0dp"
+                    android:layout_marginTop="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/filter_presets" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/save_preset"
+                    style="@style/PanelAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/save_filter_preset"
+                    app:icon="@drawable/v_plus_dark_x24" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:id="@+id/preset_strip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone">
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/filter_presets"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:singleLine="true" />
+            </HorizontalScrollView>
+
+            <TextView style="@style/QuickFilterLabel" android:text="@string/key_category" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/quick_category"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingVertical="0dp" />
+
+            <TextView style="@style/QuickFilterLabel" android:text="@string/quick_rating_label" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/quick_rating"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingVertical="0dp" />
+
+            <TextView style="@style/QuickFilterLabel" android:text="@string/key_pages" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/quick_pages"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingVertical="0dp" />
+
+            <CheckBox
+                android:id="@+id/hide_finished"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/hide_finished"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick_advanced"
+            style="@style/PanelAction"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.4"
+            android:paddingHorizontal="6dp"
+            android:letterSpacing="0"
+            android:singleLine="false"
+            android:maxLines="3"
+            android:textAllCaps="false"
+            android:minHeight="48dp"
+            android:text="@string/quick_more" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick_apply"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="52dp"
+            android:textAllCaps="false"
+            android:text="@string/quick_apply"
+            android:textColor="@android:color/white"
+            app:backgroundTint="@color/action_fill"
+            app:cornerRadius="@dimen/surface_radius" />
+    </LinearLayout>
+</LinearLayout>

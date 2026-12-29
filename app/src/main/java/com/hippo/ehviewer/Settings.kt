@@ -60,7 +60,7 @@ object Settings {
     private const val KEY_LAUNCH_PAGE = "launch_page"
     private const val DEFAULT_LAUNCH_PAGE = 0
     const val KEY_LIST_MODE = "list_mode"
-    private const val DEFAULT_LIST_MODE = 0
+    private const val DEFAULT_LIST_MODE = 1
     const val KEY_DETAIL_SIZE = "detail_size_"
     private const val DEFAULT_DETAIL_SIZE = 8
     const val KEY_LIST_THUMB_SIZE = "list_cover_size"
@@ -107,6 +107,7 @@ object Settings {
     private const val KEY_SCREEN_ROTATION = "screen_rotation"
     private const val DEFAULT_SCREEN_ROTATION = 0
     private const val KEY_READING_DIRECTION = "reading_direction"
+    private const val KEY_ONE_HAND_TAPS = "one_hand_taps"
     private const val DEFAULT_READING_DIRECTION = GalleryView.LAYOUT_RIGHT_TO_LEFT
     const val KEY_DOUBLE_PAGE_MODE = "double_page_mode"
     private const val KEY_DOUBLE_PAGE_OFFSET = "double_page_offset"
@@ -406,8 +407,9 @@ object Settings {
             }
         }
 
-    val listMode: Int
+    var listMode: Int
         get() = getIntFromStr(KEY_LIST_MODE, DEFAULT_LIST_MODE)
+        set(value) = putIntToStr(KEY_LIST_MODE, value)
 
     val detailSize: Int
         get() = dip2px(40 * getInt(KEY_DETAIL_SIZE, DEFAULT_DETAIL_SIZE))
@@ -425,6 +427,16 @@ object Settings {
 
     val showJpnTitle: Boolean
         get() = getBoolean(KEY_SHOW_JPN_TITLE, DEFAULT_SHOW_JPN_TITLE)
+
+    val showReadingMarks: Boolean
+        get() = getBoolean("show_reading_marks", true)
+
+    var hideFinished: Boolean
+        get() = getBoolean("hide_finished", false)
+        set(value) = putBoolean("hide_finished", value)
+
+    val dimFinishedCovers: Boolean
+        get() = getBoolean("dim_finished_covers", false)
 
     val showGalleryPages: Boolean
         get() = getBoolean(KEY_SHOW_GALLERY_PAGES, DEFAULT_SHOW_GALLERY_PAGES)
@@ -474,6 +486,10 @@ object Settings {
     fun putReadingDirection(value: Int) {
         putIntToStr(KEY_READING_DIRECTION, value)
     }
+
+    var oneHandTaps: Boolean
+        get() = getBoolean(KEY_ONE_HAND_TAPS, false)
+        set(value) = putBoolean(KEY_ONE_HAND_TAPS, value)
 
     val doublePageMode: Int
         get() = DoublePageMode.sanitize(getIntFromStr(KEY_DOUBLE_PAGE_MODE, DoublePageMode.NEVER))
@@ -611,6 +627,9 @@ object Settings {
 
     val downloadTimeout: Int
         get() = getInt(KEY_DOWNLOAD_TIMEOUT, DEFAULT_DOWNLOAD_TIMEOUT)
+
+    val smartPreload: Boolean
+        get() = getBoolean("smart_preload", true)
 
     val preloadImage: Int
         get() = getIntFromStr(KEY_PRELOAD_IMAGE, DEFAULT_PRELOAD_IMAGE)

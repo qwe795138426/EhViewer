@@ -61,6 +61,11 @@ public class SimpleRatingView extends View {
         mStarDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_x16);
         mStarHalfDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_half_x16);
         mStarOutlineDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_outline_x16);
+        int tint = ContextCompat.getColor(context, R.color.gallery_star);
+        mStarDrawable.mutate().setTint(tint);
+        mStarHalfDrawable.mutate().setTint(tint);
+        mStarOutlineDrawable.mutate().setTint(tint);
+        setContentDescription(context.getString(R.string.rating_empty));
         mRatingSize = resources.getDimensionPixelOffset(R.dimen.rating_size);
         mRatingInterval = resources.getDimensionPixelOffset(R.dimen.rating_interval);
 
@@ -71,16 +76,21 @@ public class SimpleRatingView extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(mRatingSize * 5 + mRatingInterval * 4, mRatingSize);
+        setMeasuredDimension(resolveSize(mRatingSize * 5 + mRatingInterval * 4, widthMeasureSpec), mRatingSize);
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         int ratingInt = mRatingInt;
         int step = mRatingSize + mRatingInterval;
+        if (getWidth() <= 0) return;
         int numStar = ratingInt / 2;
         int numStarHalf = ratingInt % 2;
+        int numOutline = 5 - numStar - numStarHalf;
         int saved = canvas.save();
+        float scale = Math.min(1f, (float) getWidth() / (mRatingSize * 5 + mRatingInterval * 4));
+        canvas.translate(0, (1 - scale) * mRatingSize / 2);
+        canvas.scale(scale, scale);
         while (numStar-- > 0) {
             mStarDrawable.draw(canvas);
             canvas.translate(step, 0);
@@ -89,7 +99,6 @@ public class SimpleRatingView extends View {
             mStarHalfDrawable.draw(canvas);
             canvas.translate(step, 0);
         }
-        int numOutline = 5 - numStar - numStarHalf;
         while (numOutline-- > 0) {
             mStarOutlineDrawable.draw(canvas);
             canvas.translate(step, 0);
@@ -104,6 +113,8 @@ public class SimpleRatingView extends View {
     public void setRating(float rating) {
         if (mRating != rating) {
             mRating = rating;
+            setContentDescription(rating > 0 && rating <= 5 ? getContext().getString(R.string.card_rating, rating)
+                    : getContext().getString(R.string.rating_empty));
             int ratingInt = MathUtils.clamp((int) Math.ceil(rating * 2), 0, 10);
             if (mRatingInt != ratingInt) {
                 mRatingInt = ratingInt;

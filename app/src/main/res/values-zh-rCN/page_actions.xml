@@ -1,0 +1,11 @@
+<resources>
+    <string name="bulk_selected">已选 %1$d 项</string>
+    <string name="bulk_clear">退出多选</string>
+    <string name="bulk_pin">置顶</string>
+    <string name="bulk_start">开始</string>
+    <string name="bulk_pause">暂停</string>
+    <string name="bulk_remove">移除</string>
+    <string name="tools_date">按日期跳转</string>
+    <string name="tools_page">按页码跳转</string>
+    <string name="tools_gid">画廊编号或末页</string>
+</resources>

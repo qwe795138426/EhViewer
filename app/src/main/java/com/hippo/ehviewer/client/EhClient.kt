@@ -63,11 +63,7 @@ object EhClient {
             params[3] as String?,
             params[4] as Float,
         )
-        METHOD_GET_COMMENT_GALLERY -> EhEngine.commentGallery(
-            params[0] as String?,
-            params[1] as String,
-            params[2] as String?,
-        )
+        METHOD_GET_COMMENT_GALLERY -> EhEngine.commentGallery(params[0] as String?, params[1] as CommentSubmission)
         METHOD_GET_GALLERY_TOKEN -> EhEngine.getGalleryToken(
             params[0] as Long,
             params[1] as String?,
@@ -82,16 +78,9 @@ object EhClient {
             params[2] as Int,
             params[3] as String?,
         )
-        METHOD_ADD_FAVORITES_RANGE ->
-            @Suppress("UNCHECKED_CAST")
-            EhEngine.addFavoritesRange(
-                params[0] as LongArray,
-                params[1] as Array<String?>,
-                params[2] as Int,
-            )
-        METHOD_MODIFY_FAVORITES -> EhEngine.modifyFavorites(
-            params[0] as String,
-            params[1] as LongArray,
+        METHOD_REMOVE_FAVORITES -> EhEngine.removeFavorite(
+            params[0] as Long,
+            params[1] as String?,
             params[2] as Int,
         )
         METHOD_GET_TORRENT_LIST -> EhEngine.getTorrentList(
@@ -149,8 +138,7 @@ object EhClient {
     const val METHOD_GET_GALLERY_TOKEN = 7
     const val METHOD_GET_FAVORITES = 8
     const val METHOD_ADD_FAVORITES = 9
-    const val METHOD_ADD_FAVORITES_RANGE = 10
-    const val METHOD_MODIFY_FAVORITES = 11
+    const val METHOD_REMOVE_FAVORITES = 10
     const val METHOD_GET_TORRENT_LIST = 12
     const val METHOD_VOTE_COMMENT = 15
     const val METHOD_IMAGE_SEARCH = 16

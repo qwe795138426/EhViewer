@@ -36,18 +36,24 @@ android {
                 include(*supportedAbis)
                 isUniversalApk = true
             } else {
-                include("x86_64", "x86")
+                include("arm64-v8a", "x86_64", "x86")
             }
         }
     }
 
-    val signConfig = signingConfigs.create("release") {
-        storeFile = File(projectDir.path + "/keystore/androidkey.jks")
-        storePassword = "000000"
-        keyAlias = "key0"
-        keyPassword = "000000"
-        enableV3Signing = true
-        enableV4Signing = true
+    val unsignedRelease = providers.gradleProperty("zhviewerUnsignedRelease").orNull == "true"
+    val signConfig = if (unsignedRelease) null else {
+        val signingDir = File(System.getProperty("user.home"), ".local/share/zhviewer")
+        val releasePassword = providers.fileContents(layout.projectDirectory.file(signingDir.resolve("signing.pass").absolutePath)).asText.orNull?.trim()
+        signingConfigs.create("release") {
+            storeFile = signingDir.resolve("release.p12")
+            storeType = "PKCS12"
+            storePassword = releasePassword
+            keyAlias = "zhviewer"
+            keyPassword = releasePassword
+            enableV3Signing = true
+            enableV4Signing = true
+        }
     }
 
     val commitSha by lazy {
@@ -63,9 +69,10 @@ android {
     }
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "org.moedog.ehviewer"
-        versionCode = 180015
-        versionName = "1.8.14"
+        versionCode = 180030
+        versionName = "1.8.14-zh.15"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
         ndk {
@@ -127,6 +134,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+
     // https://developer.android.com/jetpack/androidx/releases/activity
     implementation(libs.androidx.activity)
     implementation(libs.androidx.appcompat)

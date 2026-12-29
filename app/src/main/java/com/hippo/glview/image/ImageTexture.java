@@ -51,6 +51,13 @@ public class ImageTexture implements Texture, Animatable {
     private static final int LARGE_TILE_SIZE = LARGE_CONTENT_SIZE + 2 * LARGE_BORDER_SIZE;
     private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60;
     private static final int INIT_CAPACITY = 8;
+    // Keep idle uploads for ordinary pages. Very long strips use the visible crop instead.
+    private static final long RESIDENT_BYTES = 28L << 20;
+    private final boolean mWindowed;
+    private final long mTileBytes;
+    private float mLastX, mLastY;
+    private int mDirection;
+    private int mAhead, mBehind;
     // We are targeting at 60fps, so we have 16ms for each frame.
     // In this 16ms, we use about 4~8 ms to upload tiles.
     private static final long UPLOAD_TILE_LIMIT = 4; // ms
@@ -78,6 +85,7 @@ public class ImageTexture implements Texture, Animatable {
     private final AtomicBoolean mNeedRelease = new AtomicBoolean();
     private final AtomicBoolean mReleased = new AtomicBoolean();
     private int mUploadIndex = 0;
+    private volatile Uploader mUploader;
     private boolean mImageBusy = false;
     private Runnable mAnimateRunnable = null;
 
@@ -147,6 +155,14 @@ public class ImageTexture implements Texture, Animatable {
         }
 
         mTiles = list.toArray(new Tile[0]);
+        // Account for padded storage. A small edge tile costs only 1/4 of a full one.
+        long pixels = 0;
+        for (Tile t : mTiles) {
+            int side = t.mTileType == TILE_SMALL ? SMALL_TILE_SIZE : LARGE_TILE_SIZE;
+            pixels += (long) side * side;
+        }
+        mTileBytes = pixels * (image.getCacheBytes() > (long) width * height * 4 ? 8 : 4);
+        mWindowed = mTileBytes > RESIDENT_BYTES;
     }
 
     private static Tile obtainSmallTile() {
@@ -323,9 +339,39 @@ public class ImageTexture implements Texture, Animatable {
         }
     }
 
+    private void updateWindow(RectF source) {
+        if (!mWindowed) return;
+        boolean vertical = mHeight >= mWidth;
+        float delta = vertical ? source.top - mLastY : source.left - mLastX;
+        if (delta != 0) mDirection = delta > 0 ? 1 : -1;
+        mLastX = source.left;
+        mLastY = source.top;
+        // Reserve the visible crop first. Leave extra already-uploaded rows behind us for a
+        // quick reversal, without proactively uploading invisible rows. Budget is per page.
+        int extent = vertical ? mHeight : mWidth;
+        int visible = (int) Math.ceil(vertical ? source.height() : source.width());
+        int spare = Math.max(0, (int) (RESIDENT_BYTES * extent / mTileBytes) - visible - LARGE_CONTENT_SIZE);
+        mAhead = Math.min(LARGE_CONTENT_SIZE, spare / 3);
+        mBehind = Math.min(4 * LARGE_CONTENT_SIZE, spare - mAhead);
+    }
+
+    private boolean intersectsViewport(Tile tile, RectF src, RectF source) {
+        if (src.intersect(source)) return true;
+        if (!mWindowed || !tile.isLoaded()) return false;
+        boolean vertical = mHeight >= mWidth;
+        int before = mDirection >= 0 ? mBehind : mAhead;
+        int after = mDirection >= 0 ? mAhead : mBehind;
+        if (src.bottom < source.top - (vertical ? before : 0) ||
+                src.top > source.bottom + (vertical ? after : 0) ||
+                src.right < source.left - (vertical ? 0 : before) ||
+                src.left > source.right + (vertical ? 0 : after)) tile.yield();
+        return false;
+    }
+
     // Draws a sub region of this texture on to the specified rectangle.
     @Override
     public void draw(GLCanvas canvas, RectF source, RectF target) {
+        updateWindow(source);
         RectF src = mSrcRect;
         RectF dest = mDestRect;
         float x0 = source.left;
@@ -339,9 +385,7 @@ public class ImageTexture implements Texture, Animatable {
         for (Tile t : mTiles) {
             src.set(0, 0, t.contentWidth, t.contentHeight);
             src.offset(t.offsetX, t.offsetY);
-            if (!src.intersect(source)) {
-                continue;
-            }
+            if (!intersectsViewport(t, src, source)) continue;
             mapRect(dest, src, x0, y0, x, y, scaleX, scaleY);
             src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
             canvas.drawTexture(t, src, dest);
@@ -369,6 +413,7 @@ public class ImageTexture implements Texture, Animatable {
 
     public void drawMixed(GLCanvas canvas, int color, float ratio,
                           RectF source, RectF target) {
+        updateWindow(source);
         RectF src = mSrcRect;
         RectF dest = mDestRect;
         float x0 = source.left;
@@ -382,9 +427,7 @@ public class ImageTexture implements Texture, Animatable {
         for (Tile t : mTiles) {
             src.set(0, 0, t.contentWidth, t.contentHeight);
             src.offset(t.offsetX, t.offsetY);
-            if (!src.intersect(source)) {
-                continue;
-            }
+            if (!intersectsViewport(t, src, source)) continue;
             mapRect(dest, src, x0, y0, x, y, scaleX, scaleY);
             src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
             canvas.drawMixed(t, color, ratio, src, dest);
@@ -403,7 +446,11 @@ public class ImageTexture implements Texture, Animatable {
     public void recycle() {
         mRunning.lazySet(false);
 
+        // A queued upload must not follow a pooled tile into its next page.
+        Uploader uploader = mUploader;
+        if (uploader != null) uploader.remove(this);
         for (Tile mTile : mTiles) {
+            if (mWindowed) mTile.yield();
             mTile.free();
         }
 
@@ -451,11 +498,18 @@ public class ImageTexture implements Texture, Animatable {
         }
 
         public synchronized void clear() {
+            for (ImageTexture texture : mTextures) texture.mUploader = null;
             mTextures.clear();
         }
 
+        private synchronized void remove(ImageTexture texture) {
+            mTextures.remove(texture);
+            texture.mUploader = null;
+        }
+
         public synchronized void addTexture(ImageTexture t) {
-            if (t.isReady()) return;
+            if (t.isReady() || t.mWindowed || t.mUploader != null) return;
+            t.mUploader = this;
             mTextures.addLast(t);
 
             if (mIsQueued) return;
@@ -472,7 +526,7 @@ public class ImageTexture implements Texture, Animatable {
                 while (now < dueTime && !deque.isEmpty()) {
                     ImageTexture t = deque.peekFirst();
                     if (t != null && t.uploadNextTile(canvas)) {
-                        deque.removeFirst();
+                        deque.removeFirst().mUploader = null;
                         mGlRoot.requestRender();
                     }
                     now = SystemClock.uptimeMillis();

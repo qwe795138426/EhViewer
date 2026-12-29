@@ -14,164 +14,108 @@
   ~ limitations under the License.
   -->
 
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/header"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="8dp">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <View
-            android:id="@+id/color_bg"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="?attr/galleryDetailHeaderBackgroundColor"
-            android:elevation="4dp"
-            app:fitsSystemWindowsInsets="top" />
-
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="28dp" />
-
-    </LinearLayout>
-
-    <LinearLayout
+        android:id="@+id/header_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:baselineAligned="false"
+        android:gravity="center_vertical">
 
-        <RelativeLayout
-            android:id="@+id/header_content"
-            android:layout_width="match_parent"
+        <com.hippo.widget.LoadImageView
+            android:id="@+id/thumb"
+            android:layout_width="104dp"
+            android:layout_height="156dp"
+            android:background="?attr/contentColorPrimary"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            app:shapeAppearanceOverlay="@style/DetailCoverShape" />
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="@android:color/transparent"
-            app:fitsSystemWindowsInsets="top">
-
-            <com.hippo.widget.LoadImageView
-                android:id="@+id/thumb"
-                android:layout_width="@dimen/gallery_detail_thumb_width"
-                android:layout_height="@dimen/gallery_detail_thumb_height"
-                android:layout_marginLeft="@dimen/keyline_margin"
-                android:layout_marginTop="48dp"
-                android:layout_marginBottom="@dimen/keyline_margin" />
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/title"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignTop="@id/thumb"
-                android:layout_marginHorizontal="@dimen/keyline_margin"
-                android:layout_toRightOf="@id/thumb"
+                android:accessibilityHeading="true"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="5"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/text_little_large" />
+                android:textColor="@color/gallery_title"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/artist_credit"
+                style="@style/DetailCredit"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/action_ink"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/uploader"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_below="@id/title"
-                android:layout_alignLeft="@id/title"
-                android:layout_marginTop="8dp"
-                android:layout_marginRight="@dimen/keyline_margin"
-                android:background="?selectableItemBackground"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/text_little_small" />
+                style="@style/DetailCredit" />
 
             <TextView
                 android:id="@+id/category"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_below="@id/uploader"
-                android:layout_alignLeft="@id/title"
-                android:layout_marginTop="12dp"
-                android:layout_marginRight="@dimen/keyline_margin"
-                android:background="@drawable/category_background"
-                android:ellipsize="end"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:singleLine="true"
+                android:background="@drawable/detail_category"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="10dp"
                 android:textAllCaps="true"
-                android:textStyle="bold" />
-
-            <ImageView
-                android:id="@+id/back_action"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_alignParentTop="true"
-                android:layout_alignParentLeft="true"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="12dp"
-                app:srcCompat="@drawable/v_arrow_left_dark_x24"
-                app:tint="@color/primary_drawable_black" />
-
-            <ImageView
-                android:id="@+id/other_actions"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_alignParentTop="true"
-                android:layout_alignParentRight="true"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="12dp"
-                app:srcCompat="@drawable/v_dots_vertical_secondary_dark_x24"
-                app:tint="@color/primary_drawable_black" />
-
-        </RelativeLayout>
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/action_card"
-            style="@style/CardView.Normal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="@dimen/keyline_margin"
-            app:cardBackgroundColor="?attr/galleryDetailButtonBackgroundColor"
-            app:cardUseCompatPadding="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/download"
-                    style="@style/ButtonInCard"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:textColor="?attr/textColorThemePrimary" />
-
-                <View
-                    android:layout_width="1dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginVertical="8dp"
-                    android:background="?attr/dividerColor" />
-
-                <TextView
-                    android:id="@+id/read"
-                    style="@style/ButtonInCard"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:text="@string/read"
-                    android:textColor="?attr/textColorThemeAccent" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+                android:textColor="@color/action_fill"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
-</FrameLayout>
+
+    <include layout="@layout/gallery_detail_info" />
+
+    <LinearLayout
+        android:id="@+id/action_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:baselineAligned="false">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/read"
+            style="@style/DetailButton"
+            android:layout_weight="1.25"
+            android:text="@string/read"
+            android:textColor="@android:color/white"
+            app:backgroundTint="@color/action_fill"
+            app:icon="@drawable/v_book_open_x24"
+            app:iconTint="@android:color/white" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/download"
+            style="@style/DetailButton"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/download"
+            android:textColor="@color/action_ink"
+            android:textSize="14sp"
+            app:backgroundTint="@color/action_tone"
+            app:icon="@drawable/v_download_x24"
+            app:iconTint="@color/action_ink" />
+    </LinearLayout>
+</LinearLayout>

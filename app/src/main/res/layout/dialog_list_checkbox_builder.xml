@@ -33,8 +33,9 @@
         android:paddingVertical="8dp"
         android:scrollbars="vertical" />
 
-    <androidx.appcompat.widget.AppCompatCheckBox
+    <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/checkbox"
+        android:minHeight="48dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="?attr/dialogPreferredPadding"

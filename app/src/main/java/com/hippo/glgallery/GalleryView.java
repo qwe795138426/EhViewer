@@ -104,6 +104,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private final int mErrorTextSize;
     private final int mErrorTextColor;
     private final String mEmptyString;
+    private volatile boolean mOneHandTaps;
     private final Rect mLeftArea = new Rect();
     private final Rect mRightArea = new Rect();
     private final Rect mMenuArea = new Rect();
@@ -115,6 +116,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private final AtomicInteger mCurrentIndex = new AtomicInteger(GalleryPageView.INVALID_INDEX);
     private int mCurrentEndIndex = GalleryPageView.INVALID_INDEX;
     private Adapter mAdapter;
+    private final Adapter mViewportAdapter;
     private ImageMovableTextTexture mPageTextTexture;
     private PagerLayoutManager mPagerLayoutManager;
     private ScrollLayoutManager mScrollLayoutManager;
@@ -140,6 +142,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private GalleryView(Builder build) {
         mContext = build.mContext;
         mAdapter = build.mAdapter;
+        mViewportAdapter = mAdapter;
         mAdapter.setGalleryView(this);
         mListener = build.mListener;
         mGestureRecognizer = new GestureRecognizer(mContext, this);
@@ -265,11 +268,14 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         mLayoutManager = null;
     }
 
+    // ImageMovableTextTexture looks up glyphs with binary search.
+    static final String PAGE_GLYPHS = " %0123456789\u00b7";
+
     private void onAttachToRootInternal() {
         if (null == mPageTextTexture) {
             mPageTextTexture = ImageMovableTextTexture.create(mPageTextTypeface,
                     mPageTextSize, mPageTextColor,
-                    new char[] { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' });
+                    PAGE_GLYPHS.toCharArray());
         }
         attachLayoutManager();
     }
@@ -521,6 +527,10 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         }
     }
 
+    public void setOneHandTaps(boolean enabled) {
+        mOneHandTaps = enabled;
+    }
+
     private void onSingleTapConfirmedInternal(float x, float y) {
         if (mLayoutManager == null || mLayoutManager.isTapOrPressDisable()) {
             return;
@@ -542,10 +552,18 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
             if (mListener != null) {
                 mListener.onTapMenuArea();
             }
-        } else if (mLeftArea.contains((int) x, (int) y)) {
-            mLayoutManager.onPageLeft();
-        } else if (mRightArea.contains((int) x, (int) y)) {
-            mLayoutManager.onPageRight();
+        } else {
+            boolean left = mLeftArea.contains((int) x, (int) y);
+            if (!left && !mRightArea.contains((int) x, (int) y)) return;
+            if (mOneHandTaps && mLayoutMode != LAYOUT_TOP_TO_BOTTOM) {
+                boolean next = y >= mSliderArea.top;
+                left = next == (mLayoutMode == LAYOUT_RIGHT_TO_LEFT);
+            }
+            if (left) {
+                mLayoutManager.onPageLeft();
+            } else {
+                mLayoutManager.onPageRight();
+            }
         }
     }
 
@@ -593,6 +611,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     }
 
     private void onFlingInternal(float velocityX, float velocityY) {
+        if (mScale) return;
         if (mLayoutManager != null) {
             mLayoutManager.onFling(velocityX, velocityY);
         }
@@ -632,7 +651,10 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     }
 
     private void onPointerDownInternal() {
-        if (!mScroll && (mLayoutManager != null && mLayoutManager.canScale())) {
+        // A small drag often precedes the second finger. Keep an actual page turn
+        // (canScale is false while offset), otherwise let the pinch take over.
+        if (mLayoutManager != null && mLayoutManager.canScale()) {
+            mScroll = false;
             mScale = true;
         }
     }
@@ -857,6 +879,11 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
             pairSize = mPagerLayoutManager.getPairSize(newCurrentIndex);
         }
         mCurrentEndIndex = currentRangeEnd(newCurrentIndex, pairSize);
+        if (mLayoutManager != null && mLayoutManager == mScrollLayoutManager) {
+            mScrollLayoutManager.reportVisiblePages();
+        } else if (newCurrentIndex >= 0) {
+            mViewportAdapter.onViewport(newCurrentIndex, mCurrentEndIndex);
+        }
 
         if (currentRangeChanged(oldCurrentIndex, oldEndIndex, newCurrentIndex, mCurrentEndIndex) && mListener != null) {
             mListener.onUpdateCurrentIndex(newCurrentIndex, mCurrentEndIndex);
@@ -1108,6 +1135,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         public abstract void onBind(GalleryPageView view, int index);
 
         public abstract void onUnbind(GalleryPageView view, int index);
+
+        public void onViewport(int first, int last) {}
 
         public abstract int size();
     }

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="sign_in_panel_width">512dp</dimen>
+    <string name="sign_in_from_clipboard">Sign in from clipboard</string>
+
+    <!-- MaxSizeContainer bounds the preferred panel width to the available viewport. -->
+    <style name="SignInContent">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">@dimen/sign_in_panel_width</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">@dimen/keyline_margin</item>
+        <item name="android:paddingEnd">@dimen/keyline_margin</item>
+        <item name="android:paddingTop">24dp</item>
+        <item name="android:paddingBottom">24dp</item>
+    </style>
+
+    <style name="SignInMark">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:background">@drawable/tag_surface</item>
+        <item name="android:padding">9dp</item>
+        <item name="android:tint">@color/action_ink</item>
+    </style>
+
+    <style name="SignInTitle" parent="SectionHeading">
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">22sp</item>
+    </style>
+
+    <style name="SignInNotice">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:background">@drawable/detail_surface</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:textColor">@color/gallery_meta</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="SignInField" parent="PanelInput">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+
+    <style name="SignInInput" parent="FixedLineHeightEditText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:singleLine">true</item>
+        <item name="textInputLayoutFocusedRectEnabled">true</item>
+    </style>
+
+    <style name="SignInAction" parent="PanelAction">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textColor">@color/action_ink</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:singleLine">false</item>
+        <item name="cornerRadius">12dp</item>
+        <item name="rippleColor">@color/surface_ripple</item>
+    </style>
+
+    <style name="SignInAction.Primary">
+        <item name="android:textColor">@android:color/white</item>
+        <item name="backgroundTint">@color/action_fill</item>
+        <item name="rippleColor">#33FFFFFF</item>
+    </style>
+
+    <style name="SignInAction.Alternative">
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="backgroundTint">?attr/contentColorPrimary</item>
+        <item name="strokeColor">@color/surface_edge</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="iconSize">22dp</item>
+        <item name="iconPadding">12dp</item>
+        <item name="iconTint">@color/action_ink</item>
+    </style>
+
+    <style name="SignInAction.Alternative.Site">
+        <item name="backgroundTint">@color/navigation_fill</item>
+        <item name="android:textColor">@color/navigation_ink</item>
+        <item name="icon">@drawable/v_check_dark_x24</item>
+        <item name="iconTint">@color/sign_in_site_check</item>
+    </style>
+</resources>

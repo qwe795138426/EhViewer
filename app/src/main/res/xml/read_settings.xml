@@ -17,148 +17,155 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="0"
-        android:key="screen_rotation"
-        android:title="@string/settings_read_screen_rotation"
-        app:entries="@array/screen_rotation_entries"
-        app:entryValues="@array/screen_rotation_entry_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+    <PreferenceCategory android:title="@string/pref_paging">
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="1"
+            android:key="reading_direction"
+            android:title="@string/settings_read_reading_direction"
+            app:entries="@array/reading_direction_entries"
+            app:entryValues="@array/reading_direction_entry_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="1"
-        android:key="reading_direction"
-        android:title="@string/settings_read_reading_direction"
-        app:entries="@array/reading_direction_entries"
-        app:entryValues="@array/reading_direction_entry_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="0"
+            android:key="double_page_mode"
+            android:title="@string/settings_read_double_page"
+            app:entries="@array/double_page_entries"
+            app:entryValues="@array/double_page_entry_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="0"
-        android:key="double_page_mode"
-        android:title="@string/settings_read_double_page"
-        app:entries="@array/double_page_entries"
-        app:entryValues="@array/double_page_entry_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="double_page_offset"
+            android:title="@string/settings_read_double_page_offset"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="double_page_offset"
-        android:title="@string/settings_read_double_page_offset"
-        app:iconSpaceReserved="false" />
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="3"
+            android:key="page_scaling"
+            android:title="@string/settings_read_page_scaling"
+            app:entries="@array/page_scaling_entries"
+            app:entryValues="@array/page_scaling_entry_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="3"
-        android:key="page_scaling"
-        android:title="@string/settings_read_page_scaling"
-        app:entries="@array/page_scaling_entries"
-        app:entryValues="@array/page_scaling_entry_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="1"
+            android:key="start_position"
+            android:title="@string/settings_read_start_position"
+            app:entries="@array/start_position_entries"
+            app:entryValues="@array/start_position_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="1"
-        android:key="start_position"
-        android:title="@string/settings_read_start_position"
-        app:entries="@array/start_position_entries"
-        app:entryValues="@array/start_position_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+        <SeekBarPreference
+            android:defaultValue="0"
+            android:key="gallery_page_interval"
+            android:max="100"
+            android:title="@string/settings_read_show_page_interval"
+            app:iconSpaceReserved="false"
+            app:showSeekBarValue="true" />
+    </PreferenceCategory>
 
-    <rikka.preference.SimpleMenuPreference
-        android:defaultValue="1"
-        android:key="read_theme"
-        android:title="@string/settings_read_theme"
-        app:entries="@array/read_theme_entries"
-        app:entryValues="@array/read_theme_entry_values"
-        app:useSimpleSummaryProvider="true"
-        app:iconSpaceReserved="false" />
+    <PreferenceCategory android:title="@string/pref_display">
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="0"
+            android:key="screen_rotation"
+            android:title="@string/settings_read_screen_rotation"
+            app:entries="@array/screen_rotation_entries"
+            app:entryValues="@array/screen_rotation_entry_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="keep_screen_on"
-        android:title="@string/settings_read_keep_screen_on"
-        app:iconSpaceReserved="false" />
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="1"
+            android:key="read_theme"
+            android:title="@string/settings_read_theme"
+            app:entries="@array/read_theme_entries"
+            app:entryValues="@array/read_theme_entry_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="gallery_show_clock"
-        android:title="@string/settings_read_show_clock"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="keep_screen_on"
+            android:title="@string/settings_read_keep_screen_on"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="gallery_show_progress"
-        android:title="@string/settings_read_show_progress"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="reading_fullscreen"
+            android:title="@string/settings_read_reading_fullscreen"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="gallery_show_battery"
-        android:title="@string/settings_read_show_battery"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="custom_screen_lightness"
+            android:title="@string/settings_read_custom_screen_lightness"
+            app:iconSpaceReserved="false" />
 
-    <SeekBarPreference
-        android:defaultValue="0"
-        android:key="gallery_page_interval"
-        android:max="100"
-        android:title="@string/settings_read_show_page_interval"
-        app:iconSpaceReserved="false"
-        app:showSeekBarValue="true" />
+        <SeekBarPreference
+            android:defaultValue="50"
+            android:dependency="custom_screen_lightness"
+            android:key="screen_lightness"
+            android:title="@string/settings_read_screen_lightness"
+            android:max="200"
+            app:iconSpaceReserved="false"
+            app:showSeekBarValue="true" />
+    </PreferenceCategory>
 
-    <SeekBarPreference
-        android:defaultValue="5"
-        android:key="turn_page_interval"
-        android:max="15"
-        android:title="@string/settings_read_turn_page_interval"
-        app:iconSpaceReserved="false"
-        app:min="1"
-        app:showSeekBarValue="true" />
+    <PreferenceCategory android:title="@string/pref_indicators">
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="gallery_show_clock"
+            android:title="@string/settings_read_show_clock"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="volume_page"
-        android:title="@string/settings_read_volume_page"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="gallery_show_progress"
+            android:title="@string/settings_read_show_progress"
+            app:iconSpaceReserved="false" />
 
-    <SeekBarPreference
-        android:defaultValue="1"
-        android:dependency="volume_page"
-        android:key="volume_page_interval"
-        android:max="14"
-        android:title="@string/settings_read_volume_page_interval"
-        app:iconSpaceReserved="false"
-        app:showSeekBarValue="true" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="gallery_show_battery"
+            android:title="@string/settings_read_show_battery"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:dependency="volume_page"
-        android:key="reserve_volume_page"
-        android:title="@string/settings_read_reverse_volume"
-        app:iconSpaceReserved="false" />
+    <PreferenceCategory android:title="@string/pref_turn">
+        <SeekBarPreference
+            android:defaultValue="5"
+            android:key="turn_page_interval"
+            android:max="15"
+            android:title="@string/settings_read_turn_page_interval"
+            app:iconSpaceReserved="false"
+            app:min="1"
+            app:showSeekBarValue="true" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="reading_fullscreen"
-        android:title="@string/settings_read_reading_fullscreen"
-        app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="volume_page"
+            android:title="@string/settings_read_volume_page"
+            app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="custom_screen_lightness"
-        android:title="@string/settings_read_custom_screen_lightness"
-        app:iconSpaceReserved="false" />
+        <SeekBarPreference
+            android:defaultValue="1"
+            android:dependency="volume_page"
+            android:key="volume_page_interval"
+            android:max="14"
+            android:title="@string/settings_read_volume_page_interval"
+            app:iconSpaceReserved="false"
+            app:showSeekBarValue="true" />
 
-    <SeekBarPreference
-        android:defaultValue="50"
-        android:dependency="custom_screen_lightness"
-        android:key="screen_lightness"
-        android:title="@string/settings_read_screen_lightness"
-        android:max="200"
-        app:iconSpaceReserved="false"
-        app:showSeekBarValue="true" />
-
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="volume_page"
+            android:key="reserve_volume_page"
+            android:title="@string/settings_read_reverse_volume"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
 </PreferenceScreen>

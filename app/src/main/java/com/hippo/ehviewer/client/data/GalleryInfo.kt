@@ -21,6 +21,18 @@ import java.util.regex.Pattern
 interface GalleryInfo :
     AbstractGalleryInfo,
     Parcelable {
+    fun updateFavorite(slot: Int, name: String?) {
+        favoriteSlot = slot
+        favoriteName = if (slot >= 0) name else null
+        if (this is GalleryDetail) isFavorited = slot >= 0
+    }
+
+    fun updateLocalFavorite(present: Boolean) {
+        if (favoriteSlot < 0 && (this as? GalleryDetail)?.isFavorited != true) {
+            updateFavorite(if (present) -1 else -2, null)
+        }
+    }
+
     fun generateSLang() {
         simpleLanguage = simpleTags?.let { generateSLangFromTags(it) }
             ?: title?.let { generateSLangFromTitle(it) }

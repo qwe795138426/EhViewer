@@ -97,9 +97,13 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
     private val mJobMap = hashMapOf<Int, Job>()
     private val mWorkerMutex by lazy { (0 until size).map { Mutex() } }
     private val mSemaphore = Semaphore(4)
+    @Volatile private var viewport = IntRange.EMPTY
+
+    override fun onViewport(first: Int, last: Int) {
+        viewport = first..last
+    }
 
     override fun onRequest(index: Int) {
-        notifyPageWait(index)
         synchronized(mJobMap) {
             val current = mJobMap[index]
             if (current?.isActive != true) {
@@ -116,7 +120,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
 
     private suspend fun doRealWork(index: Int) {
         val buffer = extractToByteBuffer(index)
-        buffer ?: return
+            ?: return decodeFailed(index)
         check(buffer.isDirect)
         val src = object : ByteBufferSource {
             override val source: ByteBuffer = buffer
@@ -130,7 +134,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
             src.close()
             throw it
         }
-        val image = Image.decode(src) ?: return notifyPageFailed(index, GetText.getString(R.string.error_decoding_failed))
+        val image = Image.decode(src) { index in viewport } ?: return decodeFailed(index)
         runCatching {
             currentCoroutineContext().ensureActive()
         }.onFailure {
@@ -140,7 +144,13 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         notifyPageSucceed(index, image)
     }
 
+    private suspend fun decodeFailed(index: Int) {
+        currentCoroutineContext().ensureActive()
+        notifyPageFailed(index, GetText.getString(R.string.error_decoding_failed))
+    }
+
     override fun onForceRequest(index: Int) {
+        onCancelRequest(index)
         onRequest(index)
     }
 
@@ -153,7 +163,9 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         get() = size != -1
 
     override fun onCancelRequest(index: Int) {
-        mJobMap[index]?.cancel()
+        synchronized(mJobMap) {
+            mJobMap.remove(index)?.cancel()
+        }
     }
 
     override fun getImageFilename(index: Int): String = FileUtils.getNameFromFilename(getImageFilenameWithExtension(index))
@@ -178,7 +190,6 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
 
     override suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile? = null
 
-    override fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>) {}
 }
 
 private const val DEBUG_TAG = "ArchiveGalleryProvider"

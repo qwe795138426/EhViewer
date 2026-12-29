@@ -43,9 +43,8 @@ abstract class StageActivity : EhActivity() {
     private fun startSceneFromIntent(intent: Intent): Boolean {
         val clazzStr = intent.getStringExtra(KEY_SCENE_NAME) ?: return false
         val clazz: Class<*> = try {
-            Class.forName(clazzStr)
-        } catch (e: ClassNotFoundException) {
-            Log.e(TAG, "Can't find class $clazzStr", e)
+            Class.forName(clazzStr, false, classLoader)
+        } catch (_: ClassNotFoundException) {
             return false
         }
         val args = intent.getBundleExtra(KEY_SCENE_ARGS)
@@ -261,8 +260,8 @@ abstract class StageActivity : EhActivity() {
             }
         }
 
-        // Check LAUNCH_MODE_SINGLE_TASK
-        if (clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
+        // A nested search needs a separate back stack entry even when the scene type matches.
+        if (announcer.reuseTop && clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
             if (args != null) {
                 currentScene!!.onNewArguments(args)
             }

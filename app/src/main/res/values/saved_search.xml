@@ -1,0 +1,7 @@
+<resources>
+    <string name="saved_options">Saved search options</string>
+    <string name="saved_location">List position saved</string>
+    <string name="saved_failure">Could not update saved searches. Reopen the drawer to try again.</string>
+    <string name="saved_up">Move up</string>
+    <string name="saved_down">Move down</string>
+</resources>

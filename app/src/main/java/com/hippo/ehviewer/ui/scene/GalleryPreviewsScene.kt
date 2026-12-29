@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.RecyclerView
 import com.hippo.easyrecyclerview.EasyRecyclerView
 import com.hippo.easyrecyclerview.MarginItemDecoration
@@ -45,11 +46,9 @@ import com.hippo.util.getParcelableCompat
 import com.hippo.widget.ContentLayout
 import com.hippo.widget.ContentLayout.ContentHelper
 import com.hippo.widget.LoadImageView
-import com.hippo.widget.Slider
+import com.google.android.material.slider.Slider
 import com.hippo.widget.recyclerview.AutoGridLayoutManager
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.ViewUtils
-import java.util.Locale
 
 class GalleryPreviewsScene : ToolbarScene() {
     private var mGalleryInfo: GalleryInfo? = null
@@ -161,8 +160,9 @@ class GalleryPreviewsScene : ToolbarScene() {
             val pages = mHelper!!.pages
             if (pages > 1 && mHelper!!.canGoTo()) {
                 val helper = GoToDialogHelper(pages, mHelper!!.pageForTop)
-                val dialog = AlertDialog.Builder(context).setTitle(R.string.go_to)
+                val dialog = MaterialAlertDialogBuilder(context).setTitle(R.string.go_to)
                     .setView(R.layout.dialog_go_to)
+                    .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(android.R.string.ok, null)
                     .create()
                 dialog.show()
@@ -316,13 +316,16 @@ class GalleryPreviewsScene : ToolbarScene() {
         private var mDialog: Dialog? = null
         fun setDialog(dialog: AlertDialog) {
             mDialog = dialog
-            (ViewUtils.`$$`(dialog, R.id.start) as TextView).text =
-                String.format(Locale.US, "%d", 1)
-            (ViewUtils.`$$`(dialog, R.id.end) as TextView).text =
-                String.format(Locale.US, "%d", mPages)
-            mSlider = ViewUtils.`$$`(dialog, R.id.slider) as Slider
-            mSlider!!.setRange(1, mPages)
-            mSlider!!.progress = mCurrentPage + 1
+            val label = dialog.findViewById<TextView>(R.id.preview_page_value)!!
+            mSlider = dialog.findViewById<Slider>(R.id.slider)!!.apply {
+                valueTo = mPages.toFloat()
+                value = (mCurrentPage + 1).coerceIn(1, mPages).toFloat()
+                fun update(page: Float) {
+                    label.text = context.getString(R.string.go_to_hint, page.toInt(), mPages)
+                }
+                update(value)
+                addOnChangeListener { _, page, _ -> update(page) }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(this)
             dialog.setOnDismissListener(this)
         }
@@ -331,7 +334,7 @@ class GalleryPreviewsScene : ToolbarScene() {
             if (null == mSlider) {
                 return
             }
-            val page = mSlider!!.progress - 1
+            val page = mSlider!!.value.toInt() - 1
             if (page in 0 until mPages && mHelper != null) {
                 mHelper!!.goTo(page)
                 if (mDialog != null) {

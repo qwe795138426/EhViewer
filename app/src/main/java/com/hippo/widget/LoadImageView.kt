@@ -22,12 +22,23 @@ import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.annotation.IntDef
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import coil3.ImageLoader
+import coil3.dispose
+import coil3.imageLoader
 import coil3.load
+import coil3.memory.MemoryCache
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Size
+import coil3.target.ImageViewTarget
 import com.hippo.drawable.PreciselyClipDrawable
 import com.hippo.ehviewer.R
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 open class LoadImageView @JvmOverloads constructor(
     context: Context,
@@ -44,6 +55,99 @@ open class LoadImageView @JvmOverloads constructor(
     private var mUrl: String? = null
     private var mCrossfade = true
     private var mHardware = true
+    private var isCover = false
+    protected open val loader: ImageLoader get() = context.imageLoader
+    private var coverActive = false
+    private var coverReady = false
+    private var coverOwner: LifecycleOwner? = null
+    private var deferCover = false
+    private val coverLifecycle = object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) = beginCover()
+        override fun onStop(owner: LifecycleOwner) {
+            cancelCover()
+            // Briefly revisiting a page should not restart every interrupted transfer.
+            deferCover = true
+        }
+        override fun onDestroy(owner: LifecycleOwner) = clearImage()
+    }
+    private var generation = 0L
+    private var automaticRetry = true
+    private var retryAvailable = false
+    private val requestCover = Runnable {
+        if (isAttachedToWindow && coverActive) reload()
+    }
+
+    fun bindCover(key: String, url: String?, flinging: Boolean = false, autoRetry: Boolean = true) {
+        if (isCover && mKey == key && mUrl == url && automaticRetry == autoRetry) return
+        stopCover()
+        automaticRetry = autoRetry
+        isCover = true
+        coverReady = false
+        mKey = key
+        mUrl = url
+        mHardware = false
+        setImageDrawable(null)
+        if (url.isNullOrBlank()) {
+            setImageResource(R.drawable.browse_cover_missing)
+        } else if (isAttachedToWindow) {
+            startCover(flinging)
+        }
+    }
+
+    fun startCover(flinging: Boolean) {
+        if (!isCover || coverActive || mUrl.isNullOrBlank()) return
+        deferCover = flinging
+        val owner = findViewTreeLifecycleOwner()
+        if (owner == null) {
+            beginCover()
+        } else if (owner !== coverOwner) {
+            coverOwner?.lifecycle?.removeObserver(coverLifecycle)
+            coverOwner = owner
+            owner.lifecycle.addObserver(coverLifecycle)
+        }
+    }
+
+    private fun beginCover() {
+        if (!isCover || coverActive || mUrl.isNullOrBlank()) return
+        coverActive = true
+        if (coverReady && getDrawable() != null) {
+            // Reattaching a ready holder bypasses Coil. Touch its LRU entry without
+            // re-enqueuing or restoring images already evicted under pressure.
+            mKey?.let { loader.memoryCache?.get(MemoryCache.Key(it)) }
+            return
+        }
+        removeCallbacks(requestCover)
+        retryAvailable = automaticRetry
+        // Let Coil validate a cached candidate against the current size and lifecycle.
+        // Do not bypass the target's generation check by installing a raw drawable here.
+        val hot = deferCover && mKey?.let { loader.memoryCache?.get(MemoryCache.Key(it)) } != null
+        if (deferCover && !hot) postDelayed(requestCover, 90L) else reload()
+        deferCover = false
+    }
+
+    fun clearImage() {
+        stopCover()
+        mUrl = null
+        mKey = null
+        isCover = false
+        coverReady = false
+        setImageDrawable(null)
+    }
+
+    fun stopCover() {
+        coverOwner?.lifecycle?.removeObserver(coverLifecycle)
+        coverOwner = null
+        cancelCover()
+    }
+
+    private fun cancelCover() {
+        generation++
+        coverActive = false
+        removeCallbacks(requestCover)
+        retryAvailable = false
+        dispose()
+        setRetry(false)
+    }
 
     @RetryType
     private val mRetryType: Int =
@@ -89,24 +193,52 @@ open class LoadImageView @JvmOverloads constructor(
         mUrl = url
         mCrossfade = crossfade
         mHardware = hardware
-        load(url) {
+        val requestId = ++generation
+        // thumb keys encode both the bound GID and URL. Coil delivers to the target
+        // before calling listeners, so guard the actual write as well as the callbacks.
+        fun current() = requestId == generation && key == mKey && url == mUrl
+        load(url, loader) {
+            if (isCover) {
+                target(object : ImageViewTarget(this@LoadImageView) {
+                    override var drawable: Drawable?
+                        get() = super.drawable
+                        set(value) {
+                            if (current() && coverActive) super.drawable = value
+                        }
+                })
+            }
             // https://coil-kt.github.io/coil/recipes/#shared-element-transitions
             allowHardware(hardware)
             placeholderMemoryCacheKey(key)
             memoryCacheKey(key)
             diskCacheKey(key)
-            size(Size.ORIGINAL)
-            if (!crossfade) crossfade(false)
+            // Sprite previews use source-pixel offsets. Let Coil size ordinary covers to the view.
+            if (mOffsetX != Int.MIN_VALUE) size(Size.ORIGINAL)
+            if (!crossfade) crossfade(false) else if (isCover) crossfade(140)
             listener(
-                { setRetry(false) },
-                { setRetry(true) },
-                { _, _ ->
+                { if (current()) setRetry(false) },
+                { if (!isCover && current()) setRetry(true) },
+                { _, result ->
+                    if (!current()) return@listener
                     val errorDrawable = ContextCompat.getDrawable(context, R.drawable.image_failed)
                     onPreSetImageDrawable(errorDrawable, true)
                     super.setImageDrawable(errorDrawable)
                     setRetry(true)
+                    val cause = result.throwable
+                    if (retryAvailable && isAttachedToWindow &&
+                        (cause is SocketException || cause is SocketTimeoutException || cause is UnknownHostException)
+                    ) {
+                        retryAvailable = false
+                        postDelayed(requestCover, 1200L)
+                    }
                 },
-                { _, _ -> setRetry(false) },
+                { _, result ->
+                    if (current()) {
+                        // Animated drawables need Coil's lifecycle target again after detach.
+                        if (isCover) coverReady = result.image.shareable
+                        setRetry(false)
+                    }
+                },
             )
         }
     }
@@ -117,6 +249,7 @@ open class LoadImageView @JvmOverloads constructor(
     }
 
     private fun reload() {
+        removeCallbacks(requestCover)
         mKey?.let { this.load(it, mUrl!!, mCrossfade, mHardware) }
     }
 

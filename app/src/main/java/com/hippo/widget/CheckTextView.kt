@@ -195,6 +195,19 @@ open class CheckTextView @JvmOverloads constructor(
         }
     }
 
+    // The search table stores the exclusion mask. Expose inclusion to accessibility
+    // and keep the excluded state distinguishable without relying on a color change.
+    override fun setChecked(checked: Boolean) {
+        super.setChecked(checked)
+        paintFlags = if (checked) paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+        else paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isChecked = !isChecked
+    }
+
     override fun onClick(v: View) {
         isChecked = !isChecked
     }

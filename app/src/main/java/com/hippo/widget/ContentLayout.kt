@@ -26,8 +26,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
@@ -83,18 +82,14 @@ class ContentLayout @JvmOverloads constructor(
         drawable.setColor(context.theme.resolveColor(R.attr.widgetColorThemeAccent))
         mFastScroller.setHandlerDrawable(drawable)
         mRefreshLayout.setColorSchemeResources(
-            R.color.loading_indicator_red,
-            R.color.loading_indicator_purple,
-            R.color.loading_indicator_blue,
-            R.color.loading_indicator_cyan,
-            R.color.loading_indicator_green,
-            R.color.loading_indicator_yellow,
+            R.color.action_fill,
+            R.color.loading_wave,
+            R.color.loading_current,
         )
         mBottomProgress.setIndicatorColor(
-            context.getColor(R.color.loading_indicator_red),
-            context.getColor(R.color.loading_indicator_blue),
-            context.getColor(R.color.loading_indicator_green),
-            context.getColor(R.color.loading_indicator_orange),
+            context.getColor(R.color.action_ink),
+            context.getColor(R.color.loading_wave),
+            context.getColor(R.color.loading_current),
         )
         mBottomProgress.indeterminateAnimationType = LinearProgressIndicator.INDETERMINATE_ANIMATION_TYPE_CONTIGUOUS
         mRecyclerViewOriginBottom = mRecyclerView.paddingBottom
@@ -189,6 +184,27 @@ class ContentLayout @JvmOverloads constructor(
          */
         private var mData = ArrayList<E>()
 
+        // Page request tokens live only as long as the cached rows, not in the saved view bundle.
+        private class CachedRows<T>(val rows: ArrayList<T>, val tokens: MutableMap<Int, Parcelable>)
+        protected var pageTokens = mutableMapOf<Int, Parcelable>()
+            private set
+
+        protected open fun onPageLoaded(type: Int, page: Int) {}
+        protected open fun allowAutoPage(dy: Int) = true
+        protected open val projectedRows get() = false
+        protected open val keepRequestOnSave get() = false
+        protected open fun prepareRows(type: Int, rows: List<E>) = rows
+
+        protected fun loadAdjacent(next: Boolean) {
+            val cursor = (if (next) mNext else mPrev) ?: return
+            mBottomProgress!!.show()
+            mCurrentTaskId = mIdGenerator.nextId()
+            mCurrentTaskType = if (next) TYPE_NEXT_PAGE_KEEP_POS else TYPE_PRE_PAGE_KEEP_POS
+            mCurrentTaskPage = if (next) mEndPage else mStartPage - 1
+            getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, cursor, next)
+        }
+        protected open fun onRowsLost(state: Bundle) = firstRefresh()
+
         /**
          * Store the page divider index
          *
@@ -233,7 +249,7 @@ class ContentLayout @JvmOverloads constructor(
         private val mOnScrollListener: RecyclerView.OnScrollListener =
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (!mRefreshLayout!!.isRefreshing && !recyclerView.canScrollVertically(1)) {
+                    if (allowAutoPage(dy) && isContentShowing && mData.isNotEmpty() && !mRefreshLayout!!.isRefreshing && !recyclerView.canScrollVertically(1)) {
                         if (mNext != null || mEndPage < pages) {
                             mBottomProgress!!.show()
                             // Get next page
@@ -287,14 +303,16 @@ class ContentLayout @JvmOverloads constructor(
             mRefreshLayout = contentLayout.mRefreshLayout
             mBottomProgress = contentLayout.mBottomProgress
             mRecyclerView = contentLayout.mRecyclerView
-            val drawable = ContextCompat.getDrawable(context, R.drawable.big_sad_pandroid)!!
-            drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-            mTipView!!.setCompoundDrawables(null, drawable, null, null)
+            setTipIcon(false)
             mViewTransition = ViewTransition(mContentView, mProgressView, mTipView)
             mViewTransition!!.setOnShowViewListener(this)
             mRecyclerView!!.addOnScrollListener(mOnScrollListener)
             mRefreshLayout!!.setOnRefreshListener(mOnRefreshListener)
             mTipView!!.setOnClickListener { refresh() }
+            androidx.core.view.ViewCompat.replaceAccessibilityAction(
+                mTipView!!, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                context.getString(R.string.refresh),
+            ) { view, _ -> view.performClick() }
         }
 
         /**
@@ -347,6 +365,20 @@ class ContentLayout @JvmOverloads constructor(
 
         fun size(): Int = mData.size
 
+        // Keep loaded pages and cursors when only some selected rows were removed.
+        protected fun removeRows(matches: (E) -> Boolean) {
+            val dividers = mPageDivider ?: return
+            for (index in mData.indices.reversed()) {
+                if (!matches(mData[index])) continue
+                onRemoveData(listOf(mData.removeAt(index)))
+                for (page in 0 until dividers.size) {
+                    if (dividers[page] > index) dividers[page] = dividers[page] - 1
+                }
+            }
+            notifyDataSetChanged()
+            if (mData.isEmpty()) showEmptyString()
+        }
+
         fun isCurrentTask(taskId: Int): Boolean = mCurrentTaskId == taskId
 
         protected abstract fun isDuplicate(d1: E, d2: E): Boolean
@@ -371,6 +403,7 @@ class ContentLayout @JvmOverloads constructor(
             data: List<E>,
         ) {
             if (mCurrentTaskId == taskId) {
+                val data = prepareRows(mCurrentTaskType, data)
                 val dataSize: Int
                 when (mCurrentTaskType) {
                     TYPE_REFRESH -> {
@@ -462,7 +495,7 @@ class ContentLayout @JvmOverloads constructor(
                             mRefreshLayout!!.isRefreshing = false
                             mBottomProgress!!.hide()
                             showContent()
-                            if (mRecyclerView!!.isAttachedToWindow) {
+                            if (!projectedRows && mRecyclerView!!.isAttachedToWindow) {
                                 // RecyclerView scroll
                                 if (mCurrentTaskType == TYPE_PRE_PAGE_KEEP_POS) {
                                     mRecyclerView!!.stopScroll()
@@ -525,7 +558,7 @@ class ContentLayout @JvmOverloads constructor(
                             mRefreshLayout!!.isRefreshing = false
                             mBottomProgress!!.hide()
                             showContent()
-                            if (mRecyclerView!!.isAttachedToWindow) {
+                            if (!projectedRows && mRecyclerView!!.isAttachedToWindow) {
                                 if (mCurrentTaskType == TYPE_NEXT_PAGE_KEEP_POS) {
                                     mRecyclerView!!.stopScroll()
                                     mRecyclerView!!.smoothScrollBy(0, mNextPageScrollSize)
@@ -641,6 +674,7 @@ class ContentLayout @JvmOverloads constructor(
                         }
                     }
                 }
+                onPageLoaded(mCurrentTaskType, mCurrentTaskPage)
             }
         }
 
@@ -648,14 +682,14 @@ class ContentLayout @JvmOverloads constructor(
             if (mCurrentTaskId == taskId) {
                 mRefreshLayout!!.isRefreshing = false
                 mBottomProgress!!.hide()
-                val readableError = ExceptionUtils.getReadableString(e)
+                val readableError = ExceptionUtils.getReadableString(e, context)
                 if (mViewTransition!!.shownViewIndex == 0) {
                     Toast.makeText(context, readableError, Toast.LENGTH_SHORT).show()
                 } else {
-                    showText(readableError)
+                    showText(readableError, retry = true)
                 }
                 if (e?.cause is CloudflareBypassException) {
-                    val dialog = AlertDialog.Builder(context)
+                    val dialog = MaterialAlertDialogBuilder(context)
                         .setTitle(R.string.cloudflare_bypass_failed)
                         .setMessage(R.string.open_in_webview)
                         .setNegativeButton(android.R.string.cancel, null)
@@ -678,8 +712,28 @@ class ContentLayout @JvmOverloads constructor(
             mViewTransition!!.showView(1, animation)
         }
 
-        private fun showText(text: CharSequence?) {
-            mTipView!!.text = text
+        private var retryTip = false
+
+        private fun setTipIcon(retry: Boolean) {
+            retryTip = retry
+            mTipView!!.setCompoundDrawablesWithIntrinsicBounds(
+                0, if (retry) R.drawable.state_retry else R.drawable.state_empty, 0, 0,
+            )
+        }
+
+        private fun bindTip(message: String) {
+            val label = context.getString(R.string.refresh_hint)
+            mTipView!!.text = android.text.SpannableString(message).apply {
+                if (message.endsWith(label)) setSpan(
+                    android.text.style.ForegroundColorSpan(context.getColor(R.color.action_ink)),
+                    length - label.length, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+
+        private fun showText(text: CharSequence?, retry: Boolean = false) {
+            setTipIcon(retry)
+            bindTip(listOfNotNull(text, context.getString(R.string.refresh_hint)).joinToString("\n"))
             mViewTransition!!.showView(2)
         }
 
@@ -722,7 +776,7 @@ class ContentLayout @JvmOverloads constructor(
             mPageDivider!![page - mStartPage - 1]
         }
 
-        private fun getPageForPosition(position: Int): Int {
+        protected fun getPageForPosition(position: Int): Int {
             if (position < 0) {
                 return -1
             }
@@ -789,6 +843,14 @@ class ContentLayout @JvmOverloads constructor(
             }
         }
 
+        protected fun reloadPage(page: Int, index: String?, isNext: Boolean) {
+            showProgressBar(false)
+            mCurrentTaskId = mIdGenerator.nextId()
+            mCurrentTaskType = TYPE_SOMEWHERE
+            mCurrentTaskPage = page
+            getPageData(mCurrentTaskId, mCurrentTaskType, page, index, isNext)
+        }
+
         fun goTo(index: String?, isNext: Boolean) {
             mRefreshLayout!!.isRefreshing = true
             mBottomProgress!!.hide()
@@ -806,11 +868,12 @@ class ContentLayout @JvmOverloads constructor(
         }
 
         open fun saveInstanceState(superState: Parcelable?): Parcelable {
-            if (mData.isNotEmpty()) cancelCurrentTask()
+            if (!keepRequestOnSave && mData.isNotEmpty() && isContentShowing) cancelCurrentTask()
             val bundle = Bundle()
             bundle.putParcelable(KEY_SUPER, superState)
             val shownView = mViewTransition!!.shownViewIndex
             bundle.putInt(KEY_SHOWN_VIEW, shownView)
+            bundle.putBoolean(KEY_RETRY, retryTip)
             bundle.putString(KEY_TIP, mTipView!!.text.toString())
 
             // TODO It's a bad design
@@ -819,13 +882,14 @@ class ContentLayout @JvmOverloads constructor(
                 app.removeGlobalStuff(mSavedDataId)
                 mSavedDataId = IntIdGenerator.INVALID_ID
             }
-            mSavedDataId = app.putGlobalStuff(mData)
+            mSavedDataId = app.putGlobalStuff(CachedRows(mData, pageTokens))
             bundle.putInt(KEY_DATA, mSavedDataId)
             bundle.putInt(KEY_NEXT_ID, mIdGenerator.nextId())
             bundle.putParcelable(KEY_PAGE_DIVIDER, mPageDivider)
             bundle.putInt(KEY_START_PAGE, mStartPage)
             bundle.putInt(KEY_END_PAGE, mEndPage)
             bundle.putInt(KEY_PAGES, pages)
+            bundle.putInt(KEY_NEXT_PAGE, mNextPage)
             bundle.putString(KEY_PREV, mPrev)
             bundle.putString(KEY_NEXT, mNext)
             return bundle
@@ -834,15 +898,17 @@ class ContentLayout @JvmOverloads constructor(
         @Suppress("UNCHECKED_CAST")
         open fun restoreInstanceState(state: Parcelable): Parcelable? = if (state is Bundle) {
             mViewTransition!!.showView(state.getInt(KEY_SHOWN_VIEW), false)
-            mTipView!!.text = state.getString(KEY_TIP)
+            setTipIcon(state.getBoolean(KEY_RETRY))
+            bindTip(state.getString(KEY_TIP).orEmpty())
             mSavedDataId = state.getInt(KEY_DATA)
-            var newData: ArrayList<E>? = null
+            var cached: CachedRows<E>? = null
             val app = context.applicationContext as EhApplication
             if (mSavedDataId != IntIdGenerator.INVALID_ID) {
-                newData = app.removeGlobalStuff(mSavedDataId) as ArrayList<E>?
+                cached = app.removeGlobalStuff(mSavedDataId) as? CachedRows<E>
                 mSavedDataId = IntIdGenerator.INVALID_ID
-                if (newData != null) {
-                    mData = newData
+                if (cached != null) {
+                    mData = cached.rows
+                    pageTokens = cached.tokens
                 }
             }
             mIdGenerator.setNextId(state.getInt(KEY_NEXT_ID))
@@ -850,17 +916,20 @@ class ContentLayout @JvmOverloads constructor(
             mStartPage = state.getInt(KEY_START_PAGE)
             mEndPage = state.getInt(KEY_END_PAGE)
             pages = state.getInt(KEY_PAGES)
+            mNextPage = state.getInt(KEY_NEXT_PAGE)
             mPrev = state.getString(KEY_PREV)
             mNext = state.getString(KEY_NEXT)
             notifyDataSetChanged()
-            if (newData == null) {
+            if (cached == null) {
+                onClearData()
                 mPageDivider!!.clear()
                 mStartPage = 0
                 mEndPage = 0
                 pages = 0
+                mNextPage = 0
                 mPrev = null
                 mNext = null
-                firstRefresh()
+                onRowsLost(state)
             }
             state.getParcelableCompat(KEY_SUPER)
         } else {
@@ -880,12 +949,14 @@ class ContentLayout @JvmOverloads constructor(
             private const val KEY_SUPER = "super"
             private const val KEY_SHOWN_VIEW = "shown_view"
             private const val KEY_TIP = "tip"
+            private const val KEY_RETRY = "retry_tip"
             private const val KEY_DATA = "data"
             private const val KEY_NEXT_ID = "next_id"
             private const val KEY_PAGE_DIVIDER = "page_divider"
             private const val KEY_START_PAGE = "start_page"
             private const val KEY_END_PAGE = "end_page"
             private const val KEY_PAGES = "pages"
+            private const val KEY_NEXT_PAGE = "next_page"
             private const val KEY_PREV = "prev"
             private const val KEY_NEXT = "next"
         }

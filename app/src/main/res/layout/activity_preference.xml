@@ -29,16 +29,18 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/toolbarColor"
-        android:elevation="4dp"
+        android:background="?android:attr/colorBackground"
+        app:elevation="0dp"
         android:fitsSystemWindows="true"
-        app:statusBarForeground="?colorPrimaryDark">
+        app:statusBarForeground="?android:attr/colorBackground">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
             android:layout_height="?attr/actionBarSize"
             android:layout_width="match_parent"
-            android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
+            android:theme="@style/BrowseBarTheme"
+            app:titleTextColor="@color/gallery_title"
+            app:titleTextAppearance="@style/BrowseHeading"
             app:popupTheme="?attr/toolbarPopupTheme" />
     </com.google.android.material.appbar.AppBarLayout>
 

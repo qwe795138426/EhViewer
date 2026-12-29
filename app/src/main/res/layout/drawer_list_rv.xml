@@ -32,10 +32,12 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="?attr/toolbarColor"
-            android:elevation="4dp"
+            android:background="?android:attr/colorBackground"
+            android:elevation="0dp"
+            app:titleTextAppearance="@style/BrowseHeading"
             android:saveEnabled="false"
-            android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
+            android:theme="@style/BrowseBarTheme"
+            app:titleTextColor="@color/gallery_title"
             app:popupTheme="?attr/toolbarPopupTheme" />
 
         <FrameLayout
@@ -48,6 +50,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
+                android:padding="16dp"
+                android:gravity="center"
+                android:textColor="@color/gallery_meta"
+                android:textSize="15sp"
                 android:visibility="gone" />
 
             <com.hippo.easyrecyclerview.EasyRecyclerView

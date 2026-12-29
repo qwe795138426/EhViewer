@@ -17,16 +17,16 @@ package com.hippo.ehviewer.ui.scene
 
 import android.annotation.SuppressLint
 import android.content.res.Resources
-import android.text.TextUtils
-import android.util.TypedValue.COMPLEX_UNIT_PX
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.annotation.IntDef
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
-import com.hippo.drawable.TriangleDrawable
 import com.hippo.easyrecyclerview.MarginItemDecoration
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
@@ -37,7 +37,6 @@ import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.ehviewer.download.DownloadManager as downloadManager
 import com.hippo.ehviewer.widget.TileThumb
 import com.hippo.widget.recyclerview.AutoStaggeredGridLayoutManager
-import com.hippo.yorozuya.ViewUtils
 
 @SuppressLint("InflateParams")
 internal abstract class GalleryAdapter(
@@ -51,8 +50,7 @@ internal abstract class GalleryAdapter(
         AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL)
     private val mPaddingTopSB: Int =
         mResources.getDimensionPixelOffset(R.dimen.gallery_padding_top_search_bar)
-    private val mListThumbWidth: Int
-    private val mListThumbHeight: Int
+    private var showGridTitles = Settings.thumbShowTitle
     private val mShowFavourited: Boolean = showFavourited
     private var mListDecoration: MarginItemDecoration? = null
     private var mGirdDecoration: MarginItemDecoration? = null
@@ -113,11 +111,6 @@ internal abstract class GalleryAdapter(
     init {
         mRecyclerView.adapter = this
         mRecyclerView.layoutManager = mLayoutManager
-        val calculator =
-            mInflater.inflate(R.layout.item_gallery_list_thumb_height, null)
-        ViewUtils.measureView(calculator, 1024, ViewGroup.LayoutParams.WRAP_CONTENT)
-        mListThumbHeight = calculator.measuredHeight
-        mListThumbWidth = mListThumbHeight * 2 / 3
         this.type = type
         adjustPaddings()
     }
@@ -142,22 +135,9 @@ internal abstract class GalleryAdapter(
 
         when (viewType) {
             TYPE_LIST -> {
-                val lp = holder.thumb.layoutParams
-                lp.width = mListThumbWidth
-                lp.height = mListThumbHeight
-                holder.thumb.layoutParams = lp
                 holder.title.maxLines = if (Settings.listTitleSingleLine) 1 else 2
             }
             TYPE_GRID -> {
-                val columnWidth = Settings.thumbSize
-                val textSize = columnWidth / 14
-                val lp = holder.category.layoutParams
-                lp.width = columnWidth / 5
-                lp.height = (lp.width * 0.75).toInt()
-                holder.category.layoutParams = lp
-                holder.simpleLanguage.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
-                holder.pages.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
-                holder.title.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
                 holder.title.maxLines = 2
             }
         }
@@ -182,88 +162,110 @@ internal abstract class GalleryAdapter(
 
     abstract fun getDataAt(position: Int): GalleryInfo?
 
-    @SuppressLint("SetTextI18n")
-    override fun onBindViewHolder(holder: GalleryHolder, position: Int) {
-        val gi = getDataAt(position) ?: return
-        when (mType) {
-            TYPE_LIST -> {
-                holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
-                holder.title.text = EhUtils.getSuitableTitle(gi)
-                holder.uploader!!.alpha = if (gi.disowned) .5f else 1f
-                if (TextUtils.isEmpty(gi.uploader)) {
-                    holder.uploader.text = null
-                    holder.uploader.visibility = View.GONE
-                } else {
-                    holder.uploader.text = gi.uploader
-                    holder.uploader.visibility = View.VISIBLE
-                }
-                holder.note!!.text = gi.favoriteNote
-                holder.rating.rating = gi.rating
-                val category = holder.category
-                val newCategoryText = EhUtils.getCategory(gi.category)
-                if (newCategoryText != category.text.toString()) {
-                    category.text = newCategoryText
-                    category.setBackgroundColor(EhUtils.getCategoryColor(gi.category))
-                }
-                holder.posted!!.text = gi.posted
-                if (gi.pages == 0 || !Settings.showGalleryPages) {
-                    holder.pages.text = null
-                    holder.pages.visibility = View.GONE
-                } else {
-                    holder.pages.text = gi.pages.toString() + "P"
-                    holder.pages.visibility = View.VISIBLE
-                }
-                if (TextUtils.isEmpty(gi.simpleLanguage)) {
-                    holder.simpleLanguage.text = null
-                    holder.simpleLanguage.visibility = View.GONE
-                } else {
-                    holder.simpleLanguage.text = gi.simpleLanguage
-                    holder.simpleLanguage.visibility = View.VISIBLE
-                }
-                holder.favourited!!.visibility =
-                    if (mShowFavourited && gi.favoriteSlot >= -1 && gi.favoriteSlot <= 10) View.VISIBLE else View.GONE
-                holder.downloaded!!.visibility =
-                    if (downloadManager.containDownloadInfo(gi.gid)) View.VISIBLE else View.GONE
-            }
-            TYPE_GRID -> {
-                (holder.thumb as TileThumb).setThumbSize(gi.thumbWidth, gi.thumbHeight)
-                holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
-                if (Settings.thumbShowTitle) {
-                    holder.title.text = EhUtils.getSuitableTitle(gi)
-                    holder.title.visibility = View.VISIBLE
-                    holder.rating.rating = gi.rating
-                    holder.rating.visibility = View.VISIBLE
-                    if (gi.pages == 0 || !Settings.showGalleryPages) {
-                        holder.pages.text = null
-                        holder.pages.visibility = View.GONE
-                    } else {
-                        holder.pages.text = gi.pages.toString() + "P"
-                        holder.pages.visibility = View.VISIBLE
-                    }
-                } else {
-                    holder.title.text = null
-                    holder.title.visibility = View.GONE
-                    holder.rating.visibility = View.GONE
-                    holder.pages.text = null
-                    holder.pages.visibility = View.GONE
-                }
-                val category: View = holder.category
-                var drawable = category.background
-                val color = EhUtils.getCategoryColor(gi.category)
-                if (drawable !is TriangleDrawable) {
-                    drawable = TriangleDrawable(color)
-                    category.background = drawable
-                } else {
-                    drawable.setColor(color)
-                }
-                holder.simpleLanguage.text = gi.simpleLanguage
+    val favouriteBadges: DefaultLifecycleObserver = FavouriteBadgeObserver { gid ->
+        if (mType == TYPE_LIST && mShowFavourited) {
+            for (index in 0 until mRecyclerView.childCount) {
+                val child = mRecyclerView.getChildAt(index)
+                val holder = mRecyclerView.getChildViewHolder(child) as? GalleryHolder ?: continue
+                if (gid == null || holder.markGid == gid) holder.refreshFavouriteBadge()
             }
         }
-        // Update transition name
-        ViewCompat.setTransitionName(
-            holder.thumb,
-            TransitionNameFactory.getThumbTransitionName(gi.gid),
+    }
+
+    val downloadBadges: DefaultLifecycleObserver = DownloadBadgeObserver { gid ->
+        if (mType == TYPE_LIST) {
+            for (index in 0 until mRecyclerView.childCount) {
+                val child = mRecyclerView.getChildAt(index)
+                val holder = mRecyclerView.getChildViewHolder(child) as? GalleryHolder ?: continue
+                if (gid == null || holder.markGid == gid) holder.refreshDownloadBadge()
+            }
+        }
+    }
+
+    private val badges = ReadingBadges(mRecyclerView)
+    val readingBadges: DefaultLifecycleObserver get() = badges
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun refreshMarks() {
+        if (showGridTitles != Settings.thumbShowTitle) {
+            showGridTitles = Settings.thumbShowTitle
+            if (mType == TYPE_GRID) notifyDataSetChanged()
+        }
+        badges.refresh()
+    }
+
+    private fun GalleryHolder.refreshDownloadBadge() {
+        val icon = downloaded ?: return
+        val gid = markGid
+        val listed = gid != null && downloadManager.containDownloadInfo(gid)
+        if (icon.isVisible != listed) icon.isVisible = listed
+    }
+
+    private fun GalleryHolder.refreshFavouriteBadge() {
+        val icon = favourited ?: return
+        val shown = favouriteInfo?.favoriteSlot in -1..10
+        if (icon.isVisible != shown) icon.isVisible = shown
+    }
+
+    override fun onViewAttachedToWindow(holder: GalleryHolder) {
+        // A cached row can return without a bind after its download was added or removed.
+        holder.refreshDownloadBadge()
+        holder.refreshFavouriteBadge()
+        badges.bind(holder, true)
+        holder.thumb.startCover(mRecyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE)
+    }
+
+    override fun onViewDetachedFromWindow(holder: GalleryHolder) {
+        badges.bind(holder, false)
+        holder.thumb.stopCover()
+    }
+
+    override fun onViewRecycled(holder: GalleryHolder) {
+        holder.thumb.clearImage()
+        holder.markGid = null
+        holder.favouriteInfo = null
+        holder.refreshFavouriteBadge()
+        badges.bind(holder, false)
+    }
+
+    override fun onBindViewHolder(holder: GalleryHolder, position: Int) {
+        val gi = getDataAt(position)
+        holder.markGid = gi?.gid
+        badges.bind(holder, holder.itemView.isAttachedToWindow)
+        val details = gi?.takeIf { mType == TYPE_LIST || Settings.thumbShowTitle }
+        holder.title.bindCardText(details?.let { EhUtils.getSuitableTitle(it) })
+        holder.simpleLanguage.bindCardText(details?.simpleLanguage)
+        holder.pages.bindCardText(
+            if (details != null && details.pages > 0 && Settings.showGalleryPages) {
+                mResources.getString(R.string.gallery_pages_short, details.pages)
+            } else null,
         )
+        holder.uploader?.bindCardText(
+            details?.cardArtist?.let { mResources.getString(R.string.artist_credit, it) }
+                ?: details?.cardUploader?.let { mResources.getString(R.string.upload_credit, it) },
+        )
+        holder.category.isVisible = details != null
+        if (details != null) holder.category.bindCategoryBadge(details.category) else holder.category.text = null
+        holder.rating.isVisible = details != null
+        holder.rating.rating = details?.rating ?: 0f
+        if (mType == TYPE_LIST) {
+            holder.note!!.bindCardText(details?.favoriteNote)
+            holder.posted!!.bindCardText(details?.posted)
+            holder.favouriteInfo = if (mShowFavourited) details else null
+            holder.refreshFavouriteBadge()
+            holder.refreshDownloadBadge()
+        } else {
+            (holder.thumb as TileThumb).setThumbSize(gi?.thumbWidth ?: 0, gi?.thumbHeight ?: 0)
+        }
+        ViewCompat.setTransitionName(holder.thumb, gi?.let { TransitionNameFactory.getThumbTransitionName(it.gid) })
+        gi ?: return holder.thumb.clearImage()
+        val flinging = mRecyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE
+        gi.thumbUrl.let { holder.thumb.bindCover(getThumbKey(gi.gid, it), it, flinging) }
+    }
+
+    private fun TextView.bindCardText(value: String?) {
+        text = value
+        isVisible = !value.isNullOrBlank()
     }
 
     @IntDef(TYPE_LIST, TYPE_GRID)
@@ -275,3 +277,11 @@ internal abstract class GalleryAdapter(
         const val TYPE_GRID = 1
     }
 }
+
+internal val GalleryInfo.cardArtist: String?
+    get() = simpleTags?.firstNotNullOfOrNull { tag ->
+        if (tag.startsWith("artist:")) tag.substringAfter(':').trim().ifEmpty { null } else null
+    }
+
+internal val GalleryInfo.cardUploader: String?
+    get() = uploader?.trim()?.takeUnless { disowned || it.isEmpty() || it == "(Disowned)" }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="104dp"
+    android:height="156dp"
+    android:viewportWidth="64"
+    android:viewportHeight="96">
+    <group android:translateX="20" android:translateY="36">
+        <path
+            android:fillAlpha="0.55"
+            android:fillColor="@color/gallery_meta"
+            android:pathData="@string/pd_book_open" />
+    </group>
+</vector>

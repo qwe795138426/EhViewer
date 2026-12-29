@@ -19,8 +19,16 @@
     android:id="@+id/action"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@android:color/transparent"
-    app:tabIndicator="@null"
+    android:background="@drawable/detail_surface"
+    android:minHeight="56dp"
+    app:tabIndicatorColor="@color/action_ink"
+    app:tabIndicatorFullWidth="false"
+    app:tabPaddingStart="4dp"
+    app:tabPaddingEnd="4dp"
+    app:tabTextAppearance="@style/ReaderTabLabel"
+    app:tabTextColor="@color/gallery_meta"
+    app:tabSelectedTextColor="@color/action_ink"
+    app:tabRippleColor="@color/surface_ripple"
     app:tabMode="fixed">
 
     <com.google.android.material.tabs.TabItem

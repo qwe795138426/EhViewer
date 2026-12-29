@@ -27,8 +27,8 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Environment
@@ -37,28 +37,26 @@ import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.View.OnLongClickListener
-import android.view.ViewAnimationUtils
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.RatingBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.IntDef
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentTransaction
 import androidx.lifecycle.lifecycleScope
@@ -109,13 +107,14 @@ import com.hippo.ehviewer.spider.SpiderDen
 import com.hippo.ehviewer.spider.SpiderInfo
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.GET_FULL_HASH
-import com.hippo.ehviewer.spider.SpiderQueen.Companion.MODE_READ
+import kotlinx.coroutines.launch
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.ehviewer.ui.CommonOperations
 import com.hippo.ehviewer.ui.GalleryActivity
 import com.hippo.ehviewer.widget.GalleryRatingBar
 import com.hippo.ehviewer.widget.GalleryRatingBar.OnUserRateListener
+import com.hippo.ehviewer.widget.SimpleRatingView
 import com.hippo.scene.Announcer
 import com.hippo.scene.TransitionHelper
 import com.hippo.util.AppHelper
@@ -127,6 +126,7 @@ import com.hippo.util.isAtLeastQ
 import com.hippo.util.isAtLeastS
 import com.hippo.util.launchIO
 import com.hippo.util.loadHtml
+import com.hippo.util.withIOContext
 import com.hippo.util.withUIContext
 import com.hippo.view.ViewTransition
 import com.hippo.widget.AutoWrapLayout
@@ -135,17 +135,12 @@ import com.hippo.widget.ObservedTextView
 import com.hippo.widget.SimpleGridAutoSpanLayout
 import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.IntIdGenerator
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.IntList
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.roundToInt
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.coroutines.executeAsync
-import rikka.core.res.resolveBoolean
-import rikka.core.res.resolveColor
 
 class GalleryDetailScene :
     BaseScene(),
@@ -156,8 +151,7 @@ class GalleryDetailScene :
     private var mViewTransition: ViewTransition? = null
 
     // Header
-    private var mHeader: FrameLayout? = null
-    private var mColorBg: View? = null
+    private var mHeader: ViewGroup? = null
     private var mThumb: LoadImageView? = null
     private var mTitle: TextView? = null
     private var mUploader: TextView? = null
@@ -183,7 +177,7 @@ class GalleryDetailScene :
     // Actions
     private var mActions: View? = null
     private var mRatingText: TextView? = null
-    private var mRating: RatingBar? = null
+    private var mRating: SimpleRatingView? = null
     private var mHeartGroup: View? = null
     private var mHeart: TextView? = null
     private var mHeartOutline: TextView? = null
@@ -224,7 +218,7 @@ class GalleryDetailScene :
     ) { result: Boolean ->
         if (result && mGalleryDetail != null) {
             val helper = TorrentListDialogHelper()
-            val dialog = AlertDialog.Builder(requireActivity())
+            val dialog = MaterialAlertDialogBuilder(requireActivity())
                 .setTitle(R.string.torrents)
                 .setView(R.layout.dialog_torrent_list)
                 .setOnDismissListener(helper)
@@ -262,7 +256,7 @@ class GalleryDetailScene :
             mGalleryInfo = args.getParcelableCompat(KEY_GALLERY_INFO)
             // Add history
             // DB Actions
-            mGalleryInfo?.let { EhDB.putHistoryInfo(it) }
+            mGalleryInfo?.let { EhDB.history.save(it) }
         } else if (ACTION_GID_TOKEN == action) {
             mGid = args.getLong(KEY_GID)
             mToken = args.getString(KEY_TOKEN)
@@ -286,7 +280,7 @@ class GalleryDetailScene :
             } else {
                 return null
             }
-            return EhUrl.getGalleryDetailUrl(gid, token, 0, false)
+            return detailLink(gid, token)
         }
 
     // -1 for error
@@ -333,8 +327,6 @@ class GalleryDetailScene :
             null
         }
 
-    override var needWhiteStatusBar = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
@@ -346,23 +338,16 @@ class GalleryDetailScene :
 
     override fun onResume() {
         super.onResume()
+        updateReadAction()
+    }
+
+    private fun updateReadAction() {
         mRead ?: return
-        mGalleryInfo?.let {
-            // Other Actions
-            viewLifecycleOwner.lifecycleScope.launchIO {
-                runCatching {
-                    val queen = SpiderQueen.obtainSpiderQueen(it, MODE_READ)
-                    val startPage = queen.awaitStartPage()
-                    SpiderQueen.releaseSpiderQueen(queen, MODE_READ)
-                    withUIContext {
-                        mRead!!.text = if (startPage == 0) {
-                            getString(R.string.read)
-                        } else {
-                            getString(R.string.read_from, startPage + 1)
-                        }
-                    }
-                }.onFailure { e ->
-                    Log.e(TAG, "Error", e)
+        galleryInfo?.let { info ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                val startPage = runCatching { SpiderQueen.localStartPage(info) }.getOrNull() ?: 0
+                if (galleryInfo?.gid == info.gid) {
+                    mRead?.bindReadPosition(startPage, galleryInfo?.pages ?: 0)
                 }
             }
         }
@@ -391,7 +376,7 @@ class GalleryDetailScene :
         }
         outState.putLong(KEY_GID, mGid)
         if (mToken != null) {
-            outState.putString(KEY_TOKEN, mAction)
+            outState.putString(KEY_TOKEN, mToken)
         }
         if (mGalleryDetail != null) {
             outState.putParcelable(KEY_GALLERY_DETAIL, mGalleryDetail)
@@ -412,8 +397,8 @@ class GalleryDetailScene :
                     when (item.itemId) {
                         R.id.action_refresh -> {
                             if (mState != STATE_REFRESH && mState != STATE_REFRESH_HEADER) {
-                                adjustViewVisibility(STATE_REFRESH, true)
-                                request()
+                                if (request()) adjustViewVisibility(STATE_REFRESH, true)
+                                else showTip(R.string.error_invalid_url, LENGTH_LONG)
                             }
                             return true
                         }
@@ -479,31 +464,20 @@ class GalleryDetailScene :
         val view = inflater.inflate(R.layout.scene_gallery_detail, container, false)
         val main = ViewUtils.`$$`(view, R.id.main) as ViewGroup
         val mainView = ViewUtils.`$$`(main, R.id.scroll_view) as ScrollView
-        mainView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (mActionGroup != null && mHeader != null) {
-                setLightStatusBar(
-                    (
-                        mActionGroup!!.y - mHeader!!.findViewById<View>(R.id.header_content)
-                            .paddingTop / 2f
-                        ).toInt() < scrollY,
-                )
-            }
-        }
         val progressView = ViewUtils.`$$`(main, R.id.progress_view)
         mTip = ViewUtils.`$$`(main, R.id.tip) as TextView
         mViewTransition = ViewTransition(mainView, progressView, mTip)
-        val drawable = AppCompatResources.getDrawable(requireContext(), R.drawable.big_sad_pandroid)
+        val drawable = AppCompatResources.getDrawable(requireContext(), R.drawable.state_retry)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
         mTip!!.setOnClickListener(this)
-        mHeader = ViewUtils.`$$`(mainView, R.id.header) as FrameLayout
-        mColorBg = ViewUtils.`$$`(mHeader, R.id.color_bg)
+        mHeader = mainView.findViewById(R.id.header)
         mThumb = ViewUtils.`$$`(mHeader, R.id.thumb) as LoadImageView
         mTitle = ViewUtils.`$$`(mHeader, R.id.title) as TextView
         mUploader = ViewUtils.`$$`(mHeader, R.id.uploader) as TextView
         mCategory = ViewUtils.`$$`(mHeader, R.id.category) as TextView
-        mBackAction = ViewUtils.`$$`(mHeader, R.id.back_action) as ImageView
-        mOtherActions = ViewUtils.`$$`(mHeader, R.id.other_actions) as ImageView
+        mBackAction = main.findViewById(R.id.back_action)
+        mOtherActions = main.findViewById(R.id.other_actions)
         mActionGroup = ViewUtils.`$$`(mHeader, R.id.action_card) as ViewGroup
         mDownload = ViewUtils.`$$`(mActionGroup, R.id.download) as TextView
         mRead = ViewUtils.`$$`(mActionGroup, R.id.read) as TextView
@@ -517,7 +491,7 @@ class GalleryDetailScene :
         mUploader!!.setOnLongClickListener(this)
         mBelowHeader = mainView.findViewById(R.id.below_header)
         val belowHeader = mBelowHeader
-        mInfo = ViewUtils.`$$`(belowHeader, R.id.info)
+        mInfo = mainView.findViewById(R.id.info)
         mLanguage = ViewUtils.`$$`(mInfo, R.id.language) as TextView
         mPages = ViewUtils.`$$`(mInfo, R.id.pages) as TextView
         mSize = ViewUtils.`$$`(mInfo, R.id.size) as TextView
@@ -526,15 +500,15 @@ class GalleryDetailScene :
         mInfo!!.setOnClickListener(this)
         mActions = ViewUtils.`$$`(belowHeader, R.id.actions)
         mNewerVersion = ViewUtils.`$$`(mActions, R.id.newerVersion) as TextView
-        mRatingText = ViewUtils.`$$`(mActions, R.id.rating_text) as TextView
-        mRating = ViewUtils.`$$`(mActions, R.id.rating) as RatingBar
+        mRatingText = mainView.findViewById(R.id.rating_text)
+        mRating = mainView.findViewById(R.id.rating)
         mHeartGroup = ViewUtils.`$$`(mActions, R.id.heart_group)
         mHeart = ViewUtils.`$$`(mHeartGroup, R.id.heart) as TextView
         mHeartOutline = ViewUtils.`$$`(mHeartGroup, R.id.heart_outline) as TextView
         mTorrent = ViewUtils.`$$`(mActions, R.id.torrent) as TextView
         mArchive = ViewUtils.`$$`(mActions, R.id.archive) as TextView
         mShare = ViewUtils.`$$`(mActions, R.id.share) as TextView
-        mRate = ViewUtils.`$$`(mActions, R.id.rate)
+        mRate = mainView.findViewById(R.id.rate)
         mSimilar = ViewUtils.`$$`(mActions, R.id.similar) as TextView
         mNewerVersion!!.setOnClickListener(this)
         mHeartGroup!!.setOnClickListener(this)
@@ -542,12 +516,20 @@ class GalleryDetailScene :
         mTorrent!!.setOnClickListener(this)
         mArchive!!.setOnClickListener(this)
         mShare!!.setOnClickListener(this)
+        mShare!!.setOnLongClickListener {
+            galleryDetailUrl?.let { url -> requireActivity().addTextToClipboard(url, true) }
+            true
+        }
         mRate!!.setOnClickListener(this)
         mSimilar!!.setOnClickListener(this)
         ensureActionDrawable()
         mTags = ViewUtils.`$$`(belowHeader, R.id.tags) as LinearLayout
         mNoTags = ViewUtils.`$$`(mTags, R.id.no_tags) as TextView
         mComments = ViewUtils.`$$`(belowHeader, R.id.comments) as LinearLayout
+        mActions!!.findViewById<View>(R.id.open_comments).apply {
+            visibility = if (Settings.showComments) View.VISIBLE else View.GONE
+            setOnClickListener { mComments?.performClick() }
+        }
         if (Settings.showComments) {
             mCommentsText = ViewUtils.`$$`(mComments, R.id.comments_text) as TextView
             mComments!!.setOnClickListener(this)
@@ -586,7 +568,7 @@ class GalleryDetailScene :
         mTip = null
         mViewTransition = null
         mHeader = null
-        mColorBg = null
+        mState = STATE_INIT
         mThumb = null
         mTitle = null
         mUploader = null
@@ -669,41 +651,16 @@ class GalleryDetailScene :
     private fun setActionDrawable(text: TextView?, @DrawableRes resId: Int) {
         text ?: return
         val drawable = AppCompatResources.getDrawable(text.context, resId) ?: return
-        drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+        val size = (24 * resources.displayMetrics.density).roundToInt()
+        drawable.mutate().setTint(text.context.getColor(R.color.action_ink))
+        drawable.setBounds(0, 0, size, size)
         text.setCompoundDrawables(null, drawable, null, null)
     }
 
     private fun ensureActionDrawable() {
         setActionDrawable(mHeart, R.drawable.v_heart_primary_x48)
         setActionDrawable(mHeartOutline, R.drawable.v_heart_outline_primary_x48)
-        setActionDrawable(mTorrent, R.drawable.v_utorrent_primary_x48)
-        setActionDrawable(mArchive, R.drawable.v_archive_primary_x48)
         setActionDrawable(mShare, R.drawable.v_share_primary_x48)
-        setActionDrawable(mSimilar, R.drawable.v_similar_primary_x48)
-    }
-
-    private fun createCircularReveal(): Boolean {
-        val context = context
-        if (null == context || null == mColorBg) {
-            return false
-        }
-        val w = mColorBg!!.width
-        val h = mColorBg!!.height
-        return if (mColorBg!!.isAttachedToWindow && w != 0 && h != 0) {
-            val resources = context.resources
-            val keylineMargin = resources.getDimensionPixelSize(R.dimen.keyline_margin)
-            val thumbWidth = resources.getDimensionPixelSize(R.dimen.gallery_detail_thumb_width)
-            val thumbHeight = resources.getDimensionPixelSize(R.dimen.gallery_detail_thumb_height)
-            val x = thumbWidth / 2 + keylineMargin
-            val y = thumbHeight / 2 + keylineMargin
-            val radiusX = max(abs(x), abs(w - x)).toDouble()
-            val radiusY = max(abs(y), abs(h - y)).toDouble()
-            val radius = hypot(radiusX, radiusY).toFloat()
-            ViewAnimationUtils.createCircularReveal(mColorBg!!, x, y, 0f, radius).setDuration(300).start()
-            true
-        } else {
-            false
-        }
     }
 
     @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
@@ -711,41 +668,31 @@ class GalleryDetailScene :
         if (state == mState || mViewTransition == null || mViewTransition2 == null) {
             return
         }
-        val oldState = mState
         mState = state
+        mOtherActions?.isVisible = state == STATE_NORMAL
+        mHeader?.findViewById<View>(R.id.detail_summary)?.isVisible = state == STATE_NORMAL
+        mActionGroup?.isVisible = state == STATE_NORMAL
         val doAnimation = !TRANSITION_ANIMATION_DISABLED && animation
         when (state) {
             STATE_NORMAL -> {
-                setLightStatusBar(false)
                 // Show mMainView
                 mViewTransition!!.showView(0, doAnimation)
                 // Show mBelowHeader
                 mViewTransition2!!.showView(0, doAnimation)
             }
             STATE_REFRESH -> {
-                setLightStatusBar(true)
                 // Show mProgressView
                 mViewTransition!!.showView(1, doAnimation)
             }
             STATE_REFRESH_HEADER -> {
-                setLightStatusBar(false)
                 // Show mMainView
                 mViewTransition!!.showView(0, doAnimation)
                 // Show mProgress
                 mViewTransition2!!.showView(1, doAnimation)
             }
             STATE_INIT, STATE_FAILED -> {
-                setLightStatusBar(true)
                 // Show mFailedView
                 mViewTransition!!.showView(2, doAnimation)
-            }
-        }
-        if ((oldState == STATE_INIT || oldState == STATE_FAILED || oldState == STATE_REFRESH) &&
-            (state == STATE_NORMAL || state == STATE_REFRESH_HEADER) &&
-            theme.resolveBoolean(androidx.appcompat.R.attr.isLightTheme, false)
-        ) {
-            if (!createCircularReveal()) {
-                SimpleHandler.getInstance().post(this::createCircularReveal)
             }
         }
     }
@@ -756,23 +703,40 @@ class GalleryDetailScene :
         }
         if (ACTION_GALLERY_INFO == mAction && mGalleryInfo != null) {
             val gi: GalleryInfo = mGalleryInfo!!
-            mThumb!!.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
+            gi.thumbUrl?.let { mThumb!!.load(getThumbKey(gi.gid, it), it, hardware = false) }
+                ?: mThumb!!.setImageResource(R.drawable.detail_cover_missing)
             mTitle!!.text = EhUtils.getSuitableTitle(gi)
-            mUploader!!.text = gi.uploader
+            mUploader!!.isVisible = !gi.uploader.isNullOrBlank()
+            mUploader!!.text = gi.uploader?.let { getString(R.string.upload_credit, it) }
             mUploader!!.alpha = if (gi.disowned) .5f else 1f
-            mCategory!!.text = EhUtils.getCategory(gi.category)
-            mCategory!!.setTextColor(EhUtils.getCategoryColor(gi.category))
+            mCategory!!.bindDetailCategory(gi.category)
             updateDownloadText()
         }
     }
 
+    private var favoriteLookup: kotlinx.coroutines.Job? = null
+
     private fun updateFavoriteDrawable() {
         val gd = mGalleryDetail ?: return
-        if (mHeart == null || mHeartOutline == null) {
-            return
+        if (mHeart == null || mHeartOutline == null) return
+        favoriteLookup?.cancel()
+        favoriteLookup = lifecycleScope.launch {
+            val favorite = try {
+                gd.isFavorited || withIOContext { EhDB.containLocalFavorites(gd.gid) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isAdded) showTip(R.string.add_to_favorite_failure, LENGTH_LONG)
+                return@launch
+            }
+            if (mGalleryDetail === gd && mHeart != null && mHeartOutline != null) {
+                renderFavorite(gd, favorite)
+            }
         }
-        // DB Actions
-        if (gd.isFavorited || EhDB.containLocalFavorites(gd.gid)) {
+    }
+
+    private fun renderFavorite(gd: GalleryDetail, favorite: Boolean) {
+        if (favorite) {
             mHeart!!.visibility = View.VISIBLE
             if (gd.favoriteName == null) {
                 mHeart!!.setText(R.string.local_favorites)
@@ -808,14 +772,28 @@ class GalleryDetailScene :
             return
         }
         val resources = resources
-        mThumb!!.load(getThumbKey(gd.gid), gd.thumbUrl!!, false, hardware = false)
+        gd.thumbUrl?.let { mThumb!!.load(getThumbKey(gd.gid, it), it, false, hardware = false) }
+            ?: mThumb!!.setImageResource(R.drawable.detail_cover_missing)
         mTitle!!.text = EhUtils.getSuitableTitle(gd)
-        mUploader!!.text = gd.uploader
+        val artist = getArtist(gd.tags)
+        mHeader?.findViewById<TextView>(R.id.artist_credit)?.apply {
+            visibility = if (artist.isNullOrBlank()) View.GONE else View.VISIBLE
+            if (!artist.isNullOrBlank()) {
+                text = getString(R.string.artist_credit, artist)
+                setOnClickListener {
+                    val query = ListUrlBuilder()
+                    query.mode = ListUrlBuilder.MODE_TAG
+                    query.keyword = "artist:$artist"
+                    GalleryListScene.startScene(this@GalleryDetailScene, query)
+                }
+            }
+        }
+        mUploader!!.isVisible = !gd.uploader.isNullOrBlank()
+        mUploader!!.text = gd.uploader?.let { getString(R.string.upload_credit, it) }
         mUploader!!.alpha = if (gd.disowned) .5f else 1f
-        mCategory!!.text = EhUtils.getCategory(gd.category)
-        mCategory!!.setTextColor(EhUtils.getCategoryColor(gd.category))
+        mCategory!!.bindDetailCategory(gd.category)
         updateDownloadText()
-        mLanguage!!.text = gd.language
+        mLanguage!!.text = gd.language?.takeIf { it.isNotBlank() } ?: gd.simpleLanguage
         mPages!!.text = resources.getQuantityString(
             R.plurals.page_count,
             gd.pages,
@@ -824,15 +802,18 @@ class GalleryDetailScene :
         mSize!!.text = gd.size
         mPosted!!.text = gd.posted
         mFavoredTimes!!.text = resources.getString(R.string.favored_times, gd.favoriteCount)
-        if (gd.newerVersions.isNotEmpty()) {
-            mNewerVersion!!.visibility = View.VISIBLE
-        }
+        mNewerVersion!!.isVisible = gd.newerVersions.isNotEmpty()
         mRatingText!!.text = getAllRatingText(gd.rating, gd.ratingCount)
         mRating!!.rating = gd.rating
         updateFavoriteDrawable()
         mTorrent!!.text = resources.getString(R.string.torrent_count, gd.torrentCount)
+        mShare?.isEnabled = galleryDetailUrl != null
+        mArchive?.isEnabled = gd.archiveUrl?.toHttpUrlOrNull() != null && !gd.token.isNullOrBlank()
+        mArchive?.alpha = if (mArchive?.isEnabled == true) 1f else 0.5f
+        mTorrent!!.isEnabled = gd.torrentCount > 0 && gd.torrentUrl?.toHttpUrlOrNull() != null && !gd.token.isNullOrBlank()
+        mTorrent!!.alpha = if (mTorrent!!.isEnabled) 1f else 0.5f
         bindTags(gd.tags)
-        bindComments(gd.comments!!.comments)
+        bindComments(gd.comments?.comments)
         bindPreviews(gd)
     }
 
@@ -850,30 +831,36 @@ class GalleryDetailScene :
         }
         val ehTags =
             if (Settings.showTagTranslations && isTranslatable(context)) EhTagDatabase else null
-        val colorTag = theme.resolveColor(R.attr.tagBackgroundColor)
-        val colorName = theme.resolveColor(R.attr.tagGroupBackgroundColor)
         for (tgs in tagGroups) {
-            val ll = layoutInflater.inflate(R.layout.gallery_tag_group, mTags, false) as LinearLayout
-            ll.orientation = LinearLayout.HORIZONTAL
-            mTags!!.addView(ll)
+            val group = layoutInflater.inflate(R.layout.gallery_detail_tag_group, mTags, false) as AutoWrapLayout
+            mTags!!.addView(group)
             var readableTagName: String? = null
             if (ehTags != null && ehTags.isInitialized()) {
                 readableTagName = ehTags.getTranslation(tag = tgs.groupName)
             }
-            val tgName = layoutInflater.inflate(R.layout.item_gallery_tag, ll, false) as TextView
-            ll.addView(tgName)
+            val tgName = layoutInflater.inflate(R.layout.item_gallery_tag, group, false) as TextView
+            group.addView(tgName)
             tgName.text = readableTagName ?: tgs.groupName
-            tgName.backgroundTintList = ColorStateList.valueOf(colorName)
+            tgName.background = null
+            tgName.setTypeface(tgName.typeface, Typeface.BOLD)
+            tgName.setTextColor(context.getColor(R.color.gallery_meta))
             val prefix = namespaceToPrefix(tgs.groupName!!)
-            val awl = AutoWrapLayout(context)
-            ll.addView(
-                awl,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
+            // AutoWrapLayout measures chips unconstrained before starting a new line.
+            group.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) {
+                    val width = group.width - group.paddingLeft - group.paddingRight
+                    for (i in 1 until group.childCount) {
+                        val tag = group.getChildAt(i) as TextView
+                        val margins = tag.layoutParams as ViewGroup.MarginLayoutParams
+                        tag.maxWidth = width - margins.leftMargin - margins.rightMargin
+                    }
+                }
+            }
             for (tg in tgs) {
-                val tag = layoutInflater.inflate(R.layout.item_gallery_tag, awl, false) as TextView
-                awl.addView(tag)
+                val tag = layoutInflater.inflate(R.layout.item_gallery_tag, group, false) as TextView
+                group.addView(tag)
+                tag.setSingleLine(false)
+                tag.maxLines = 2
                 var tagStr = tg
                 var status: String? = null
                 while (tagStr.startsWith("_")) {
@@ -896,8 +883,10 @@ class GalleryDetailScene :
                     tagText += " "
                 }
                 tag.text = tagText
-                tag.backgroundTintList = ColorStateList.valueOf(colorTag)
                 tag.setTag(R.id.tag, tgs.groupName + ":" + tagStr)
+                tag.isFocusable = true
+                tag.contentDescription = getString(R.string.tag_search_actions, tagText)
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(tag, tag.contentDescription)
                 tag.setOnClickListener(this)
                 tag.setOnLongClickListener(this)
             }
@@ -910,12 +899,13 @@ class GalleryDetailScene :
         if (null == context || null == mComments || null == mCommentsText) {
             return
         }
-        mComments!!.removeViews(0, mComments!!.childCount - 1)
+        mComments!!.removeViews(1, mComments!!.childCount - 2)
+        mComments!!.findViewById<View>(R.id.detail_comment_heading).isVisible = !comments.isNullOrEmpty()
         val maxShowCount = 2
         if (comments.isNullOrEmpty()) {
             mCommentsText!!.setText(R.string.no_comments)
             return
-        } else if (comments.size <= maxShowCount) {
+        } else if (comments.size <= maxShowCount && mGalleryDetail?.comments?.hasMore != true) {
             mCommentsText!!.setText(R.string.no_more_comments)
         } else {
             mCommentsText!!.setText(R.string.more_comment)
@@ -924,15 +914,16 @@ class GalleryDetailScene :
         for (i in 0 until length) {
             val comment = comments[i]
             val v = inflater.inflate(R.layout.item_gallery_comment, mComments, false)
-            mComments!!.addView(v, i)
-            val user = v.findViewById<TextView>(R.id.user)
-            user.text = comment.user
-            user.setBackgroundColor(Color.TRANSPARENT)
-            val time = v.findViewById<TextView>(R.id.time)
-            time.text = ReadableTime.getTimeAgo(comment.time)
+            mComments!!.addView(v, i + 1)
+            CommentHeader(v).apply {
+                bind(comment)
+                user.setBackgroundColor(Color.TRANSPARENT)
+                user.setTextColor(context.getColor(R.color.gallery_title))
+            }
             val c = v.findViewById<ObservedTextView>(R.id.comment)
+            c.setTextColor(context.getColor(R.color.gallery_meta))
             c.maxLines = 5
-            c.text = loadHtml(comment.comment, c)
+            c.text = loadHtml(comment.comment.orEmpty(), c)
             v.setBackgroundColor(Color.TRANSPARENT)
         }
     }
@@ -947,7 +938,10 @@ class GalleryDetailScene :
         mGridLayout!!.removeAllViews()
         val previewSet = gd.previewSet
         val previewNum = Settings.previewNum
+        val heading = mPreviews!!.findViewById<View>(R.id.detail_preview_heading)
         if (gd.previewPages <= 0 || previewSet == null || previewSet.size() == 0) {
+            heading.isVisible = false
+            mGridLayout!!.isVisible = false
             mPreviewText!!.setText(R.string.no_previews)
             return
         } else if (gd.previewPages == 1 && previewSet.size() <= previewNum) {
@@ -955,6 +949,8 @@ class GalleryDetailScene :
         } else {
             mPreviewText!!.setText(R.string.more_previews)
         }
+        heading.isVisible = true
+        mGridLayout!!.isVisible = true
         mGridLayout!!.setColumnSize(Settings.previewSize)
         mGridLayout!!.setStrategy(SimpleGridAutoSpanLayout.STRATEGY_SUITABLE_SIZE)
         val size = previewNum.coerceAtMost(previewSet.size())
@@ -965,17 +961,18 @@ class GalleryDetailScene :
             image.setTag(R.id.index, i)
             image.setOnClickListener(this)
             val text = view.findViewById<TextView>(R.id.text)
+            text.setTextColor(text.context.getColor(R.color.gallery_meta))
             text.text = (previewSet.getPosition(i) + 1).toString()
             previewSet.load(image, gd.gid, i)
         }
     }
 
-    private fun getAllRatingText(rating: Float, ratingCount: Int): String = getString(
-        R.string.rating_text,
-        getString(getRatingText(rating)),
-        rating,
-        ratingCount,
-    )
+    private fun getAllRatingText(rating: Float, ratingCount: Int): String = when {
+        rating !in 0f..5f -> getString(R.string.rating_empty)
+        ratingCount > 0 -> getString(R.string.rating_summary, rating, ratingCount)
+        rating > 0f -> getString(R.string.detail_rating_value, rating)
+        else -> getString(R.string.rating_empty)
+    }
 
     private fun setTransitionName() {
         val gid = gid
@@ -1024,14 +1021,16 @@ class GalleryDetailScene :
         if (null == context || null == activity) {
             return
         }
-        if (v == mTip && request()) {
-            adjustViewVisibility(STATE_REFRESH, true)
+        if (v == mTip) {
+            if (request()) adjustViewVisibility(STATE_REFRESH, true) else showTip(R.string.error_invalid_url, LENGTH_LONG)
+            return
+        }
+        if (v === mBackAction) {
+            onBackPressed()
+            return
         }
         val galleryDetail = mGalleryDetail ?: return
         when (v) {
-            mBackAction -> {
-                onBackPressed()
-            }
             mOtherActions -> {
                 ensurePopMenu()
                 mPopupMenu?.show()
@@ -1095,7 +1094,7 @@ class GalleryDetailScene :
                         ),
                     )
                 }
-                AlertDialog.Builder(requireContext())
+                MaterialAlertDialogBuilder(requireContext())
                     .setItems(titles.toTypedArray()) { _: DialogInterface?, which: Int ->
                         val newerVersion = galleryDetail.newerVersions[which]
                         val args = Bundle()
@@ -1115,26 +1114,24 @@ class GalleryDetailScene :
                 // DB Actions
                 // CommonOperations Actions
                 if (!mModifyingFavorites) {
-                    mModifyingFavorites = true
-                    val isLocalFavorites = EhDB.containLocalFavorites(galleryDetail.gid)
-                    val isOnlineFavorites = galleryDetail.isFavorited
-                    if (isLocalFavorites || isOnlineFavorites) {
-                        CommonOperations.removeFromFavorites(
-                            activity,
-                            galleryDetail,
-                            ModifyFavoritesListener(context, true),
-                            isLocalFavorites && !isOnlineFavorites,
-                        )
-                    } else {
-                        CommonOperations.addToFavorites(
-                            activity,
-                            galleryDetail,
-                            ModifyFavoritesListener(context, false),
-                            false,
-                        )
+                    checkLocalFavorite(galleryDetail) { isLocalFavorites ->
+                        val isOnlineFavorites = galleryDetail.isFavorited
+                        if (isLocalFavorites || isOnlineFavorites) {
+                            CommonOperations.removeFromFavorites(
+                                activity,
+                                galleryDetail,
+                                ModifyFavoritesListener(context, true),
+                                isLocalFavorites && !isOnlineFavorites,
+                            )
+                        } else {
+                            CommonOperations.addToFavorites(
+                                activity,
+                                galleryDetail,
+                                ModifyFavoritesListener(context, false),
+                                false,
+                            )
+                        }
                     }
-                    // Update UI
-                    updateFavoriteDrawable()
                 }
             }
             mShare -> {
@@ -1152,7 +1149,7 @@ class GalleryDetailScene :
                     requestStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 } else {
                     val helper = TorrentListDialogHelper()
-                    val dialog = AlertDialog.Builder(context)
+                    val dialog = MaterialAlertDialogBuilder(context)
                         .setTitle(R.string.torrents)
                         .setView(R.layout.dialog_torrent_list)
                         .setOnDismissListener(helper)
@@ -1169,12 +1166,12 @@ class GalleryDetailScene :
                 ) {
                     requestStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 } else {
-                    if (galleryDetail.apiUid < 0) {
+                    if (!galleryDetail.hasApiCredentials()) {
                         showTip(R.string.error_please_login_first, LENGTH_LONG)
                         return
                     }
                     val helper = ArchiveListDialogHelper()
-                    val dialog = AlertDialog.Builder(context)
+                    val dialog = MaterialAlertDialogBuilder(context)
                         .setTitle(R.string.settings_download)
                         .setView(R.layout.dialog_archive_list)
                         .setOnDismissListener(helper)
@@ -1183,12 +1180,12 @@ class GalleryDetailScene :
                 }
             }
             mRate -> {
-                if (galleryDetail.apiUid < 0) {
+                if (!galleryDetail.hasApiCredentials()) {
                     showTip(R.string.error_please_login_first, LENGTH_LONG)
                     return
                 }
                 val helper = RateDialogHelper()
-                val dialog = AlertDialog.Builder(context)
+                val dialog = MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.rate)
                     .setView(R.layout.dialog_rate)
                     .setNegativeButton(android.R.string.cancel, null)
@@ -1257,13 +1254,13 @@ class GalleryDetailScene :
         gd.newerVersions.forEach {
             titles.add(getString(R.string.newer_version_title, it.title, it.posted))
         }
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setItems(titles.toTypedArray()) { _: DialogInterface?, which: Int ->
                 val newerVersion = gd.newerVersions[which]
                 if (EhDownloadManager.containDownloadInfo(newerVersion.gid)) {
                     showTip(R.string.download_upgrade_existed, LENGTH_SHORT)
                 } else {
-                    val dialog = AlertDialog.Builder(context)
+                    val dialog = MaterialAlertDialogBuilder(context)
                         .setTitle(null)
                         .setView(R.layout.preference_dialog_task)
                         .setCancelable(false)
@@ -1309,7 +1306,7 @@ class GalleryDetailScene :
                                         // App not in a valid state to start foreground service
                                         withUIContext {
                                             dialog.dismiss()
-                                            AlertDialog.Builder(context)
+                                            MaterialAlertDialogBuilder(context)
                                                 .setMessage(R.string.download_upgrade_service_failed)
                                                 .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                                                     ContextCompat.startForegroundService(activity, intent)
@@ -1349,14 +1346,13 @@ class GalleryDetailScene :
         if (context == null || uploader == null) {
             return
         }
-        AlertDialog.Builder(context)
+        MaterialAlertDialogBuilder(context)
             .setMessage(getString(R.string.filter_the_uploader, uploader))
             .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                 val filter = Filter()
                 filter.mode = EhFilter.MODE_UPLOADER
                 filter.text = uploader
-                EhFilter.addFilter(filter)
-                showTip(R.string.filter_added, LENGTH_SHORT)
+                CommonOperations.addFilter(this, filter)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -1364,14 +1360,13 @@ class GalleryDetailScene :
 
     private fun showFilterTagDialog(tag: String) {
         val context = context ?: return
-        AlertDialog.Builder(context)
+        MaterialAlertDialogBuilder(context)
             .setMessage(getString(R.string.filter_the_tag, tag))
             .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                 val filter = Filter()
                 filter.mode = EhFilter.MODE_TAG
                 filter.text = tag
-                EhFilter.addFilter(filter)
-                showTip(R.string.filter_added, LENGTH_SHORT)
+                CommonOperations.addFilter(this, filter)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -1389,6 +1384,10 @@ class GalleryDetailScene :
         val menu: MutableList<String> = ArrayList()
         val menuId = IntList()
         val resources = context.resources
+        menu.add(resources.getString(R.string.tag_include))
+        menuId.add(R.string.tag_include)
+        menu.add(resources.getString(R.string.tag_exclude))
+        menuId.add(R.string.tag_exclude)
         menu.add(resources.getString(android.R.string.copy))
         menuId.add(R.id.copy)
         if (temp != tv.text.toString()) {
@@ -1411,13 +1410,17 @@ class GalleryDetailScene :
                 menuId.add(R.id.vote_down)
             }
         }
-        AlertDialog.Builder(context)
+        MaterialAlertDialogBuilder(context)
             .setTitle(tag)
             .setItems(menu.toTypedArray()) { _: DialogInterface?, which: Int ->
                 if (which < 0 || which >= menuId.size) {
                     return@setItems
                 }
                 when (menuId[which]) {
+                    R.string.tag_include, R.string.tag_exclude -> {
+                        val query = tagQuery(tag, exclude = menuId[which] == R.string.tag_exclude)
+                        GalleryListScene.startScene(this, query)
+                    }
                     R.id.vote_up -> {
                         voteTag(tag, 1)
                     }
@@ -1448,6 +1451,10 @@ class GalleryDetailScene :
         val context = context
         val activity = mainActivity
         if (null == context || null == activity) {
+            return
+        }
+        if (mGalleryDetail?.hasApiCredentials() != true) {
+            showTip(R.string.error_please_login_first, LENGTH_LONG)
             return
         }
         val request = EhRequest()
@@ -1482,25 +1489,25 @@ class GalleryDetailScene :
             // DB Actions
             // CommonOperations Actions
             if (mGalleryDetail != null && !mModifyingFavorites) {
-                mModifyingFavorites = true
-                if (EhDB.containLocalFavorites(mGalleryDetail!!.gid)) {
-                    CommonOperations.removeFromFavorites(
-                        activity,
-                        mGalleryDetail!!,
-                        ModifyFavoritesListener(activity, true),
-                        true,
-                    )
-                } else {
-                    CommonOperations.addToFavorites(
-                        activity,
-                        mGalleryDetail!!,
-                        ModifyFavoritesListener(activity, false),
-                        true,
-                    )
+                checkLocalFavorite(mGalleryDetail!!) { local ->
+                    if (local) {
+                        CommonOperations.removeFromFavorites(
+                            activity,
+                            mGalleryDetail!!,
+                            ModifyFavoritesListener(activity, true),
+                            true,
+                        )
+                    } else {
+                        CommonOperations.addToFavorites(
+                            activity,
+                            mGalleryDetail!!,
+                            ModifyFavoritesListener(activity, false),
+                            true,
+                        )
+                    }
                 }
-                // Update UI
-                updateFavoriteDrawable()
             }
+            return true
         } else {
             val tag = v.getTag(R.id.tag) as? String
             if (null != tag) {
@@ -1512,21 +1519,13 @@ class GalleryDetailScene :
     }
 
     override fun onBackPressed() {
-        if (mViewTransition != null &&
-            mThumb != null &&
-            mViewTransition!!.shownViewIndex == 0 &&
-            mThumb!!.isShown
-        ) {
-            val location = IntArray(2)
-            mThumb!!.getLocationInWindow(location)
-            // Only show transaction when thumb can be seen
-            if (location[1] + mThumb!!.height > 0) {
-                setTransitionName()
-                finish(ExitTransaction(mThumb!!))
-                return
-            }
+        val thumb = mThumb
+        if (mViewTransition?.shownViewIndex == 0 && thumb != null && thumb.getGlobalVisibleRect(Rect())) {
+            setTransitionName()
+            finish(ExitTransaction(thumb))
+        } else {
+            finish()
         }
-        finish()
     }
 
     override fun onSceneResult(requestCode: Int, resultCode: Int, data: Bundle?) {
@@ -1535,11 +1534,11 @@ class GalleryDetailScene :
                 return
             }
             val comments = data.getParcelableCompat<GalleryCommentList>(GalleryCommentsScene.KEY_COMMENT_LIST)
-            if (mGalleryDetail == null && comments == null) {
+            if (mGalleryDetail == null || comments == null) {
                 return
             }
             mGalleryDetail!!.comments = comments
-            bindComments(comments!!.comments)
+            bindComments(comments.comments)
         } else {
             super.onSceneResult(requestCode, resultCode, data)
         }
@@ -1611,10 +1610,15 @@ class GalleryDetailScene :
         updateDownloadState()
         adjustViewVisibility(STATE_NORMAL, true)
         bindViewSecond()
+        updateReadAction()
     }
 
     private fun onGetGalleryDetailFailure(e: Exception) {
-        Log.e(TAG, "Error", e)
+        if (mGalleryDetail != null && mTip != null) {
+            adjustViewVisibility(STATE_NORMAL, true)
+            showTip(ExceptionUtils.getReadableString(e), LENGTH_LONG)
+            return
+        }
         if (null != mTip) {
             val error = ExceptionUtils.getReadableString(e)
             mTip!!.text = error
@@ -1634,12 +1638,31 @@ class GalleryDetailScene :
         }
     }
 
-    private fun onModifyFavoritesSuccess(addOrRemove: Boolean) {
-        mModifyingFavorites = false
-        if (mGalleryDetail != null) {
-            mGalleryDetail!!.isFavorited = !addOrRemove && mGalleryDetail!!.favoriteName != null
-            updateFavoriteDrawable()
+    private fun checkLocalFavorite(detail: GalleryDetail, action: (Boolean) -> Unit) {
+        mModifyingFavorites = true
+        val button = mHeartGroup
+        lifecycleScope.launch {
+            val local = try {
+                withIOContext { EhDB.containLocalFavorites(detail.gid) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                mModifyingFavorites = false
+                throw e
+            } catch (_: Exception) {
+                mModifyingFavorites = false
+                if (isAdded) showTip(R.string.add_to_favorite_failure, LENGTH_LONG)
+                return@launch
+            }
+            if (detail !== mGalleryDetail || button !== mHeartGroup || !isResumed) {
+                mModifyingFavorites = false
+                return@launch
+            }
+            action(local)
         }
+    }
+
+    private fun onModifyFavoritesSuccess() {
+        mModifyingFavorites = false
+        updateFavoriteDrawable()
     }
 
     private fun onModifyFavoritesFailure() {
@@ -1717,7 +1740,7 @@ class GalleryDetailScene :
     ) : EhCallback<GalleryDetailScene?, String?>(context) {
         override fun onSuccess(result: String?) {
             result?.let {
-                val uri = it.toUri()
+                val uri = it.toHttpUrlOrNull()?.toString()?.toUri() ?: return onFailure(IllegalArgumentException())
                 val intent = Intent().apply {
                     action = Intent.ACTION_VIEW
                     setDataAndType(uri, "application/zip")
@@ -1725,8 +1748,9 @@ class GalleryDetailScene :
                 val name = "${info.gid}-${EhUtils.getSuitableTitle(info)}.zip"
                 try {
                     try {
-                        application.topActivity!!.startActivity(intent)
-                        application.topActivity!!.addTextToClipboard(name, false)
+                        val activity = application.topActivity ?: throw ActivityNotFoundException()
+                        activity.startActivity(intent)
+                        activity.addTextToClipboard(name, false)
                     } catch (_: ActivityNotFoundException) {
                         val r = DownloadManager.Request(uri)
                         r.setDestinationInExternalPublicDir(
@@ -1785,25 +1809,33 @@ class GalleryDetailScene :
     }
 
     private inner class GetGalleryDetailListener(context: Context) : EhCallback<GalleryDetailScene?, GalleryDetail>(context) {
+        private val finishVisit = EhDB.history.beginDetail(gid)
+
         override fun onSuccess(result: GalleryDetail) {
+            if (result.gid != gid) {
+                onFailure(IllegalStateException(content.getString(R.string.error_parse_error)))
+                return
+            }
             application.removeGlobalStuff(this)
+            mArchiveList = null
+            mTorrentList = null
             // Put gallery detail to cache
             galleryDetailCache.put(result.gid, result)
-            // Add history
-            // DB Actions
-            EhDB.putHistoryInfo(result)
+            finishVisit(result)
             // Notify success
             val scene = this@GalleryDetailScene
             scene.onGetGalleryDetailSuccess(result)
         }
 
         override fun onFailure(e: Exception) {
+            finishVisit(null)
             application.removeGlobalStuff(this)
             val scene = this@GalleryDetailScene
             scene.onGetGalleryDetailFailure(e)
         }
 
         override fun onCancel() {
+            finishVisit(null)
             application.removeGlobalStuff(this)
         }
     }
@@ -1831,16 +1863,16 @@ class GalleryDetailScene :
     ) : EhCallback<GalleryDetailScene?, Unit>(context) {
         override fun onSuccess(result: Unit) {
             showTip(
-                if (mAddOrRemove) R.string.remove_from_favorite_success else R.string.add_to_favorite_success,
+                if (mAddOrRemove) CommonOperations.removalSuccess(mGalleryDetail) else R.string.add_to_favorite_success,
                 LENGTH_SHORT,
             )
             val scene = this@GalleryDetailScene
-            scene.onModifyFavoritesSuccess(mAddOrRemove)
+            scene.onModifyFavoritesSuccess()
         }
 
         override fun onFailure(e: Exception) {
             showTip(
-                if (mAddOrRemove) R.string.remove_from_favorite_failure else R.string.add_to_favorite_failure,
+                if (mAddOrRemove) CommonOperations.removalFailure(e) else R.string.add_to_favorite_failure,
                 LENGTH_LONG,
             )
             val scene = this@GalleryDetailScene
@@ -1868,13 +1900,18 @@ class GalleryDetailScene :
             mErrorText = ViewUtils.`$$`(dialog, R.id.text) as TextView
             mListView = ViewUtils.`$$`(dialog, R.id.list_view) as ListView
             mListView!!.onItemClickListener = this
+            val detail = mGalleryDetail
+            if (url?.toHttpUrlOrNull() == null || detail == null || detail.token.isNullOrBlank()) {
+                onFailure(IllegalArgumentException(getString(R.string.error_invalid_url)))
+                return
+            }
             val context = context
             if (context != null) {
                 if (mArchiveList == null) {
                     mErrorText!!.visibility = View.GONE
                     mListView!!.visibility = View.GONE
                     mRequest = EhRequest().setMethod(EhClient.METHOD_ARCHIVE_LIST)
-                        .setArgs(url!!, mGid, mToken)
+                        .setArgs(url, detail.gid, detail.token)
                         .setCallback(this)
                     mRequest!!.enqueue(this@GalleryDetailScene)
                 } else {
@@ -1927,7 +1964,7 @@ class GalleryDetailScene :
         override fun onItemClick(parent: AdapterView<*>?, view: View, position: Int, id: Long) {
             val context = context
             val activity = mainActivity
-            if (null != context && null != activity && null != mArchiveList && position < mArchiveList!!.size) {
+            if (null != context && null != activity && !mGalleryDetail?.token.isNullOrBlank() && null != mArchiveList && position in mArchiveList!!.indices) {
                 val res = mArchiveList!![position].res
                 val isHAtH = mArchiveList!![position].isHAtH
                 val request = EhRequest()
@@ -1961,7 +1998,7 @@ class GalleryDetailScene :
         override fun onSuccess(result: ArchiveParser.Result) {
             if (mRequest != null) {
                 mRequest = null
-                mArchiveList = result.archiveList
+                mArchiveList = result.archiveList.takeIf { it.isNotEmpty() }
                 mCurrentFunds = result.funds
                 bind(result.archiveList, result.funds)
             }
@@ -1998,13 +2035,18 @@ class GalleryDetailScene :
             mErrorText = ViewUtils.`$$`(dialog, R.id.text) as TextView
             mListView = ViewUtils.`$$`(dialog, R.id.list_view) as ListView
             mListView!!.onItemClickListener = this
+            val detail = mGalleryDetail
+            if (url?.toHttpUrlOrNull() == null || detail == null || detail.token.isNullOrBlank()) {
+                onFailure(IllegalArgumentException(getString(R.string.error_invalid_url)))
+                return
+            }
             val context = context
             if (context != null) {
                 if (mTorrentList == null) {
                     mErrorText!!.visibility = View.GONE
                     mListView!!.visibility = View.GONE
                     mRequest = EhRequest().setMethod(EhClient.METHOD_GET_TORRENT_LIST)
-                        .setArgs(url!!, mGid, mToken)
+                        .setArgs(url, detail.gid, detail.token)
                         .setCallback(this)
                     mRequest!!.enqueue(this@GalleryDetailScene)
                 } else {
@@ -2034,20 +2076,19 @@ class GalleryDetailScene :
 
         override fun onItemClick(parent: AdapterView<*>?, view: View, position: Int, id: Long) {
             val context = context
-            if (null != context && null != mTorrentList && position < mTorrentList!!.size) {
+            if (null != context && null != mTorrentList && position in mTorrentList!!.indices) {
                 val url = mTorrentList!![position].url
                 val name = mTorrentList!![position].name
-                // TODO: Don't use buggy system download service
-                val r =
-                    DownloadManager.Request(url.replace("exhentai.org/torrent", "ehtracker.org/get").toUri())
-                r.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    FileUtils.sanitizeFilename("$name.torrent"),
-                )
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                r.addRequestHeader("Cookie", EhCookieStore.getCookieHeader(url.toHttpUrl()))
-                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 try {
+                    val r =
+                        DownloadManager.Request(url.replace("exhentai.org/torrent", "ehtracker.org/get").toUri())
+                    r.setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS,
+                        FileUtils.sanitizeFilename("$name.torrent"),
+                    )
+                    r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    r.addRequestHeader("Cookie", EhCookieStore.getCookieHeader(url.toHttpUrl()))
+                    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                     dm.enqueue(r)
                     showTip(R.string.download_torrent_started, LENGTH_SHORT)
                 } catch (e: Throwable) {
@@ -2076,7 +2117,7 @@ class GalleryDetailScene :
         override fun onSuccess(result: List<TorrentParser.Result>) {
             if (mRequest != null) {
                 mRequest = null
-                mTorrentList = result
+                mTorrentList = result.takeIf { it.isNotEmpty() }
                 bind(result)
             }
         }
@@ -2105,21 +2146,23 @@ class GalleryDetailScene :
         fun setDialog(dialog: Dialog?, rating: Float) {
             mRatingText = ViewUtils.`$$`(dialog, R.id.rating_text) as TextView
             mRatingBar = ViewUtils.`$$`(dialog, R.id.rating_view) as GalleryRatingBar
-            mRatingText!!.setText(getRatingText(rating))
             mRatingBar!!.rating = rating
+            onUserRate(mRatingBar!!.rating)
             mRatingBar!!.setOnUserRateListener(this)
         }
 
         override fun onUserRate(rating: Float) {
-            if (null != mRatingText) {
-                mRatingText!!.setText(getRatingText(rating))
-            }
+            mRatingText?.text = getString(R.string.score_choice, rating, getString(getRatingText(rating)))
         }
 
         override fun onClick(dialog: DialogInterface, which: Int) {
             val context = context
             val activity = mainActivity
             if (null == context || null == activity || which != DialogInterface.BUTTON_POSITIVE || null == mGalleryDetail || null == mRatingBar) {
+                return
+            }
+            if (mGalleryDetail?.hasApiCredentials() != true) {
+                showTip(R.string.error_please_login_first, LENGTH_LONG)
                 return
             }
             val request = EhRequest()
@@ -2175,3 +2218,8 @@ class GalleryDetailScene :
         }
     }
 }
+
+internal fun detailLink(gid: Long, token: String?): String? =
+    if (gid == -1L || gid == 0L || token.isNullOrBlank()) null else EhUrl.getGalleryDetailUrl(gid, token, 0, false)
+
+internal fun GalleryDetail.hasApiCredentials() = apiUid >= 0 && !apiKey.isNullOrBlank() && !token.isNullOrBlank()

@@ -1,0 +1,12 @@
+<resources>
+    <string name="bulk_selected">%1$d selected</string>
+    <string name="bulk_clear">Exit selection</string>
+    <string name="bulk_pin">Pin</string>
+    <string name="bulk_start">Start</string>
+    <string name="bulk_pause">Pause</string>
+    <string name="bulk_remove">Remove</string>
+    <string name="tools_date">Jump to date</string>
+    <string name="tools_page">Jump to page</string>
+    <string name="tools_gid">Gallery ID or last page</string>
+    <color name="bulk_destructive">#AD3037</color>
+</resources>

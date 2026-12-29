@@ -23,13 +23,12 @@ import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.Toolbar
 import androidx.core.util.size
@@ -45,8 +44,6 @@ import com.google.android.material.datepicker.CompositeDateValidator
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.DateValidatorPointForward
 import com.google.android.material.datepicker.MaterialDatePicker
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.hippo.drawable.AddDeleteDrawable
 import com.hippo.drawable.DrawerArrowDrawable
 import com.hippo.easyrecyclerview.EasyRecyclerView
 import com.hippo.easyrecyclerview.EasyRecyclerView.CustomChoiceListener
@@ -58,24 +55,32 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.WindowInsetsAnimationHelper
 import com.hippo.ehviewer.client.EhClient
 import com.hippo.ehviewer.client.EhRequest
-import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.client.parser.FavoritesParser
 import com.hippo.ehviewer.ui.CommonOperations
+import com.hippo.ehviewer.ui.LocalActions
 import com.hippo.ehviewer.widget.GalleryInfoContentHelper
 import com.hippo.ehviewer.widget.SearchBar
+import com.hippo.ehviewer.widget.BulkBar
 import com.hippo.scene.Announcer
 import com.hippo.util.getParcelableCompat
 import com.hippo.util.toEpochMillis
 import com.hippo.widget.ContentLayout
-import com.hippo.widget.FabLayout
-import com.hippo.widget.FabLayout.OnClickFabListener
-import com.hippo.widget.FabLayout.OnExpandListener
+import com.hippo.ehviewer.widget.PageTools
 import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.SimpleHandler
+import androidx.lifecycle.lifecycleScope
+import com.hippo.ehviewer.EhApplication
+import com.hippo.ehviewer.client.EhEngine
+import com.hippo.ehviewer.client.FavoriteMigration
+import com.hippo.ehviewer.dao.LocalFavoriteInfo
+import com.hippo.util.withIOContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
@@ -91,8 +96,6 @@ class FavoritesScene :
     OnDragHandlerListener,
     SearchBarMover.Helper,
     SearchBar.Helper,
-    OnClickFabListener,
-    OnExpandListener,
     CustomChoiceListener {
     // For modify action
     private val mModifyGiList: MutableList<GalleryInfo> = ArrayList()
@@ -100,29 +103,18 @@ class FavoritesScene :
     var limit = 0 // -1 for error
     private var mRecyclerView: EasyRecyclerView? = null
     private var mSearchBar: SearchBar? = null
-    private var mFabLayout: FabLayout? = null
+    private var mFabLayout: PageTools? = null
     private var mAdapter: FavoritesAdapter? = null
     private var mHelper: FavoritesHelper? = null
     private var mSearchBarMover: SearchBarMover? = null
     private var mLeftDrawable: DrawerArrowDrawable? = null
-    private var mActionFabDrawable: AddDeleteDrawable? = null
     private var mDrawerLayout: DrawerLayout? = null
     private var mDrawerAdapter: FavDrawerAdapter? = null
     private var mClient: EhClient? = null
     private var mFavCatArray: Array<String>? = Settings.favCat
     private var mFavCountArray: IntArray? = Settings.favCount
     private var mUrlBuilder: FavListUrlBuilder? = null
-    private val showNormalFabsRunnable = Runnable {
-        if (mFabLayout != null) {
-            updateJumpFab() // Index: 1, 2
-            mFabLayout!!.setSecondaryFabVisibilityAt(0, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(3, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(4, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(5, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(6, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(7, false)
-        }
-    }
+    private var bulkBar: BulkBar? = null
     private var mFavLocalCount = 0
     private var mFavCountSum = 0
     private var mHasFirstRefresh = false
@@ -133,10 +125,8 @@ class FavoritesScene :
     private var mOldKeyword: String? = null
 
     // For modify action
-    private var mEnableModify = false
-    private var mModifyAdd = false
-    private var mModifyFavCat = 0
-    private var mFavSlot = -2
+    private var migrating = false
+    private var cloudJob: Job? = null
 
     override fun getNavCheckedItem(): Int = R.id.nav_favourite
 
@@ -155,6 +145,7 @@ class FavoritesScene :
     override fun onResume() {
         super.onResume()
         mAdapter?.type = Settings.listMode
+        mAdapter?.refreshMarks()
     }
 
     private fun onInit() {
@@ -208,7 +199,7 @@ class FavoritesScene :
         mRecyclerView = mContentLayout.recyclerView
         val fastScroller = mContentLayout.fastScroller
         mSearchBar = ViewUtils.`$$`(view, R.id.search_bar) as SearchBar
-        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as FabLayout
+        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as PageTools
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
@@ -223,6 +214,8 @@ class FavoritesScene :
         mContentLayout.fastScroller.setOnDragHandlerListener(this)
         mContentLayout.setFitPaddingTop(paddingTopSB)
         mAdapter = FavoritesAdapter(inflater, resources, mRecyclerView!!, Settings.listMode)
+        viewLifecycleOwner.lifecycle.addObserver(mAdapter!!.downloadBadges)
+        viewLifecycleOwner.lifecycle.addObserver(mAdapter!!.readingBadges)
         mRecyclerView!!.clipToPadding = false
         mRecyclerView!!.clipChildren = false
         mRecyclerView!!.setChoiceMode(EasyRecyclerView.CHOICE_MODE_MULTIPLE_CUSTOM)
@@ -235,19 +228,17 @@ class FavoritesScene :
         )
         mLeftDrawable = DrawerArrowDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
         mSearchBar!!.setLeftDrawable(mLeftDrawable!!)
-        mSearchBar!!.setRightDrawable(AppCompatResources.getDrawable(context, R.drawable.v_magnify_x24)!!)
+        mSearchBar!!.findViewById<android.widget.TextView>(R.id.search_title)
+            .setCompoundDrawablesRelative(null, null, null, null)
         mSearchBar!!.setHelper(this)
-        mSearchBar!!.setAllowEmptySearch(false)
         updateSearchBar()
         updateJumpFab()
         mSearchBarMover = SearchBarMover(this, mSearchBar, mRecyclerView)
-        mActionFabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
-        mFabLayout!!.primaryFab!!.setImageDrawable(mActionFabDrawable)
-        mFabLayout!!.setExpanded(expanded = false, animation = false)
-        mFabLayout!!.setAutoCancel(true)
-        mFabLayout!!.setHidePrimaryFab(false)
-        mFabLayout!!.setOnClickFabListener(this)
-        mFabLayout!!.setOnExpandListener(this)
+        mFabLayout!!.bind({ mRecyclerView?.isInCustomChoice == false }, ::runPageTool)
+        bulkBar = view.findViewById<BulkBar>(R.id.bulk_bar).also {
+            it.bind(mRecyclerView!!, downloads = false, ::runSelectionAction)
+            addAboveSnackView(it)
+        }
         addAboveSnackView(mFabLayout!!)
 
         // Restore search mode
@@ -286,7 +277,7 @@ class FavoritesScene :
         }
         val keyword = mUrlBuilder!!.keyword
         if (TextUtils.isEmpty(keyword)) {
-            if (!ObjectUtils.equal(favCatName, mOldFavCat)) {
+            if (favCatName != mOldFavCat || keyword != mOldKeyword) {
                 mSearchBar!!.setTitle(getString(R.string.favorites_title, favCatName))
             }
         } else {
@@ -300,10 +291,18 @@ class FavoritesScene :
             }
         }
 
-        // Update hint
-        if (!ObjectUtils.equal(favCatName, mOldFavCat)) {
-            mSearchBar!!.setEditTextHint(getString(R.string.favorites_search_bar_hint, favCatName))
+        val local = mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL
+        mSearchBar!!.apply {
+            localFilter = local
+            setAllowEmptySearch(local)
+            setEditTextHint(if (local) getString(R.string.history_search_hint) else getString(R.string.favorites_search_bar_hint, favCatName))
         }
+        updateSearchAction()
+        mHelper?.setEmptyString(getString(if (local && !keyword.isNullOrEmpty()) {
+            R.string.local_favorites_no_match
+        } else {
+            R.string.gallery_list_empty_hit
+        }))
         mOldFavCat = favCatName
         mOldKeyword = keyword
 
@@ -311,34 +310,45 @@ class FavoritesScene :
         Settings.putRecentFavCat(mUrlBuilder!!.favCat)
     }
 
-    // Hide jump fab on local fav cat
+    private fun updateSearchAction() {
+        val bar = mSearchBar ?: return
+        bar.findViewById<View>(R.id.search_menu).contentDescription =
+            getString(if (mSearchMode) R.string.nav_back else R.string.open_navigation)
+        val clear = bar.localFilter && !mSearchMode && !mUrlBuilder?.keyword.isNullOrEmpty()
+        val icon = if (clear) R.drawable.v_close_dark_x24 else R.drawable.v_magnify_x24
+        bar.setRightDrawable(AppCompatResources.getDrawable(bar.context, icon)!!)
+        bar.findViewById<View>(R.id.search_action).contentDescription =
+            getString(if (clear) R.string.history_clear_query else R.string.search)
+    }
+
     private fun updateJumpFab() {
-        if (mFabLayout != null && mUrlBuilder != null) {
-            mFabLayout!!.setSecondaryFabVisibilityAt(
-                1,
-                mUrlBuilder!!.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
-            )
-            mFabLayout!!.setSecondaryFabVisibilityAt(
-                2,
-                mUrlBuilder!!.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
-            )
-        }
+        mFabLayout?.favorites(mUrlBuilder?.favCat == FavListUrlBuilder.FAV_CAT_LOCAL)
+    }
+
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        super.onViewStateRestored(savedInstanceState)
+        // Favorites are paged and have no stable adapter IDs. Never reuse checked
+        // positions against a newly fetched list.
+        if (savedInstanceState != null) mRecyclerView?.outOfCustomChoiceMode()
+    }
+
+    override fun onStop() {
+        mFabLayout?.close()
+        cloudJob?.cancel()
+        super.onStop()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mHelper) {
-            mHelper!!.destroy()
-            if (1 == mHelper!!.shownViewIndex) {
-                mHasFirstRefresh = false
-            }
-        }
+        if (mHelper?.shownViewIndex == 1) mHasFirstRefresh = false
         if (null != mRecyclerView) {
             mRecyclerView!!.stopScroll()
             mRecyclerView = null
         }
         if (null != mFabLayout) {
             removeAboveSnackView(mFabLayout!!)
+            bulkBar?.let { removeAboveSnackView(it) }
+            bulkBar = null
             mFabLayout = null
         }
         mAdapter = null
@@ -367,7 +377,7 @@ class FavoritesScene :
                 items[1] = getString(R.string.local_favorites)
                 val favCat = Settings.favCat
                 System.arraycopy(favCat, 0, items, 2, 10)
-                AlertDialog.Builder(context)
+                MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.default_favorites_collection)
                     .setItems(items) { _: DialogInterface?, which: Int ->
                         Settings.putDefaultFavSlot(
@@ -405,7 +415,7 @@ class FavoritesScene :
         if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
             mRecyclerView!!.outOfCustomChoiceMode()
         } else if (mFabLayout != null && mFabLayout!!.isExpanded) {
-            mFabLayout!!.toggle()
+            mFabLayout!!.close()
         } else if (mSearchMode) {
             exitSearchMode()
         } else {
@@ -445,6 +455,7 @@ class FavoritesScene :
             }
             exitSearchMode()
             mUrlBuilder!!.keyword = null
+            mSearchBar?.setText("")
             mUrlBuilder!!.favCat = newFavCat
             updateSearchBar()
             updateJumpFab()
@@ -472,6 +483,7 @@ class FavoritesScene :
     }
 
     fun onItemLongClick(position: Int): Boolean {
+        if (cloudJob?.isActive == true) return true
         // Can not into
         if (mRecyclerView != null && !mSearchMode) {
             if (!mRecyclerView!!.isInCustomChoice) {
@@ -521,10 +533,13 @@ class FavoritesScene :
         if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
             return
         }
-        if (!mSearchMode) {
+        if (!mSearchMode && mSearchBar?.localFilter == true && !mUrlBuilder?.keyword.isNullOrEmpty()) {
+            mSearchBar?.setText("")
+            onApplySearch("")
+        } else if (!mSearchMode) {
             enterSearchMode(true)
         } else if (mSearchBar != null) {
-            if (mSearchBar!!.getEditText().length() == 0) {
+            if (!mSearchBar!!.localFilter && mSearchBar!!.getEditText().length() == 0) {
                 exitSearchMode()
             } else {
                 mSearchBar!!.applySearch()
@@ -545,7 +560,7 @@ class FavoritesScene :
             return
         }
         exitSearchMode()
-        mUrlBuilder!!.keyword = query
+        mUrlBuilder!!.keyword = query.ifEmpty { null }
         updateSearchBar()
         mHelper!!.refresh()
     }
@@ -557,24 +572,6 @@ class FavoritesScene :
 
     // SearchBar.Helper
     override fun onReceiveContent(uri: Uri?) {}
-
-    override fun onExpand(expanded: Boolean) {
-        if (expanded) {
-            mActionFabDrawable!!.setDelete(ANIMATE_TIME)
-        } else {
-            mActionFabDrawable!!.setAdd(ANIMATE_TIME)
-        }
-    }
-
-    override fun onClickPrimaryFab(view: FabLayout, fab: FloatingActionButton) {
-        if (mRecyclerView != null && mFabLayout != null) {
-            if (mRecyclerView!!.isInCustomChoice) {
-                mRecyclerView!!.outOfCustomChoiceMode()
-            } else {
-                mFabLayout!!.toggle()
-            }
-        }
-    }
 
     private fun showGoToDialog() {
         val context = context
@@ -606,25 +603,19 @@ class FavoritesScene :
         }
     }
 
-    override fun onClickSecondaryFab(view: FabLayout, fab: FloatingActionButton, position: Int) {
-        val context = context
-        if (null == context || null == mRecyclerView || null == mHelper) {
-            return
+    private fun runPageTool(id: Int) {
+        val helper = mHelper ?: return
+        when (id) {
+            R.id.tool_drawer -> openDrawer(GravityCompat.END)
+            R.id.tool_date -> showGoToDialog()
+            R.id.tool_last -> helper.goTo("1-0", false)
+            R.id.tool_refresh -> helper.refresh()
         }
-        if (!mRecyclerView!!.isInCustomChoice) {
-            when (position) {
-                // Open right
-                0 -> openDrawer(GravityCompat.END)
-                // Go to
-                1 -> showGoToDialog()
-                // Last page
-                2 -> mHelper!!.goTo("1-0", false)
-                // Refresh
-                3 -> mHelper!!.refresh()
-            }
-            view.isExpanded = false
-            return
-        }
+    }
+
+    private fun runSelectionAction(id: Int) {
+        val context = context ?: return
+        if (mRecyclerView?.isInCustomChoice != true || mHelper == null) return
         mModifyGiList.clear()
         mRecyclerView!!.checkedItemPositions?.let {
             for (i in 0 until it.size) {
@@ -635,11 +626,12 @@ class FavoritesScene :
                 }
             }
         }
-        when (position) {
-            // Check all
-            4 -> mRecyclerView!!.checkAll()
-            // Download
-            5 -> {
+        if (mModifyGiList.isEmpty() || mModifyGiList.size != mRecyclerView!!.checkedItemCount) {
+            mModifyGiList.clear()
+            return
+        }
+        when (id) {
+            R.id.bulk_download -> {
                 val activity: Activity? = mainActivity
                 if (activity != null) {
                     // CommonOperations Actions
@@ -650,10 +642,9 @@ class FavoritesScene :
                     mRecyclerView!!.outOfCustomChoiceMode()
                 }
             }
-            // Delete
-            6 -> {
+            R.id.bulk_remove -> {
                 val helper = DeleteDialogHelper()
-                AlertDialog.Builder(context)
+                MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.delete_favorites_dialog_title)
                     .setMessage(
                         getString(
@@ -665,14 +656,13 @@ class FavoritesScene :
                     .setOnCancelListener(helper)
                     .show()
             }
-            // Move
-            7 -> {
+            R.id.bulk_move -> {
                 val helper = MoveDialogHelper()
                 // First is local favorite, the other 10 is cloud favorite
                 val array = arrayOfNulls<String>(11)
                 array[0] = getString(R.string.local_favorites)
                 System.arraycopy(Settings.favCat, 0, array, 1, 10)
-                AlertDialog.Builder(context)
+                MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.move_favorites_dialog_title)
                     .setItems(array, helper)
                     .setOnCancelListener(helper)
@@ -681,33 +671,10 @@ class FavoritesScene :
         }
     }
 
-    private fun showNormalFabs() {
-        // Delay showing normal fabs to avoid mutation
-        SimpleHandler.getInstance().removeCallbacks(showNormalFabsRunnable)
-        SimpleHandler.getInstance().postDelayed(showNormalFabsRunnable, 300)
-    }
-
-    private fun showSelectionFabs() {
-        SimpleHandler.getInstance().removeCallbacks(showNormalFabsRunnable)
-        if (mFabLayout != null) {
-            mFabLayout!!.setSecondaryFabVisibilityAt(0, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(1, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(2, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(3, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(4, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(5, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(6, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(7, true)
-        }
-    }
-
     override fun onIntoCustomChoice(view: EasyRecyclerView) {
-        if (mFabLayout != null) {
-            showSelectionFabs()
-            mFabLayout!!.setAutoCancel(false)
-            // Delay expanding action to make layout work fine
-            SimpleHandler.getInstance().post { mFabLayout!!.isExpanded = true }
-        }
+        mFabLayout?.close()
+        mFabLayout?.visibility = View.GONE
+        bulkBar?.show(view.checkedItemCount)
         mHelper?.setRefreshLayoutEnable(false)
         // Lock drawer
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
@@ -715,11 +682,8 @@ class FavoritesScene :
     }
 
     override fun onOutOfCustomChoice(view: EasyRecyclerView) {
-        if (mFabLayout != null) {
-            showNormalFabs()
-            mFabLayout!!.setAutoCancel(true)
-            mFabLayout!!.isExpanded = false
-        }
+        bulkBar?.hide()
+        mFabLayout?.visibility = View.VISIBLE
         mHelper?.setRefreshLayoutEnable(true)
         // Unlock drawer
         setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
@@ -734,6 +698,8 @@ class FavoritesScene :
     ) {
         if (view.checkedItemCount == 0) {
             view.outOfCustomChoiceMode()
+        } else {
+            bulkBar?.update(view.checkedItemCount)
         }
     }
 
@@ -742,6 +708,11 @@ class FavoritesScene :
             return
         }
         mSearchMode = true
+        if (mSearchBar!!.localFilter) {
+            mSearchBar!!.setText(mUrlBuilder?.keyword.orEmpty())
+            mSearchBar!!.cursorToEnd()
+        }
+        updateSearchAction()
         mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
         mSearchBarMover!!.returnSearchBarPosition(animation)
         mLeftDrawable!!.setArrow(ANIMATE_TIME)
@@ -753,6 +724,7 @@ class FavoritesScene :
         }
         mSearchMode = false
         mSearchBar!!.setState(SearchBar.STATE_NORMAL, true)
+        updateSearchAction()
         mSearchBarMover!!.returnSearchBarPosition()
         mLeftDrawable!!.setMenu(ANIMATE_TIME)
     }
@@ -781,13 +753,16 @@ class FavoritesScene :
     }
 
     private fun onGetFavoritesLocal(keyword: String?, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            val list: List<GalleryInfo> = if (keyword.isNullOrEmpty()) {
-                // DB Actions
-                EhDB.allLocalFavorites
-            } else {
-                // DB Actions
-                EhDB.searchLocalFavorites(keyword)
+        val helper = mHelper ?: return
+        if (view == null || !helper.isCurrentTask(taskId)) return
+        // A newly opened list must observe earlier confirmed local writes even after recreation.
+        LocalActions.submit({
+            if (keyword.isNullOrEmpty()) EhDB.allLocalFavorites else EhDB.searchLocalFavorites(keyword)
+        }) { result ->
+            if (view == null || mHelper !== helper || !helper.isCurrentTask(taskId)) return@submit
+            val list = result.getOrElse {
+                onGetFavoritesFailure(it as? Exception ?: Exception(it), taskId)
+                return@submit
             }
             if (list.isEmpty()) {
                 mHelper!!.onGetPageData(taskId, 0, 0, null, null, list)
@@ -802,78 +777,55 @@ class FavoritesScene :
         }
     }
 
-    // Update fav cat on history
-    private fun updateHistoryFavSlot(gidArray: LongArray?, slot: Int) {
-        if (gidArray != null) {
-            for (gid in gidArray) {
-                // DB Actions
-                EhDB.updateHistoryFavSlot(gid, slot)
-            }
-        }
-    }
-
     private class FavDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val key: TextView = ViewUtils.`$$`(itemView, R.id.key) as TextView
         val value: TextView = ViewUtils.`$$`(itemView, R.id.value) as TextView
     }
 
-    private inner class AddFavoritesListener(
-        context: Context,
-        private val mTaskId: Int,
-        private val mKeyword: String?,
-        private val mBackup: List<GalleryInfo>,
-        private val mGidArray: LongArray?,
-        private val mSlot: Int,
-    ) : EhCallback<FavoritesScene?, Void?>(context) {
-        override fun onSuccess(result: Void?) {
-            val scene = this@FavoritesScene
-            scene.updateHistoryFavSlot(mGidArray, mSlot)
-            scene.onGetFavoritesLocal(mKeyword, mTaskId)
+    private fun migrateLocal(slot: Int) {
+        if (migrating || slot !in 0..9) return
+        val snapshot = mModifyGiList.filterIsInstance<LocalFavoriteInfo>()
+        if (snapshot.size != mModifyGiList.size || snapshot.isEmpty()) {
+            showTip(R.string.add_to_favorite_failure, LENGTH_LONG)
+            return
         }
-
-        override fun onFailure(e: Exception) {
-            // TODO It's a failure, add all of backup back to db.
-            // But how to known which one is failed?
-            // DB Actions
-            EhDB.putLocalFavorites(mBackup)
-            val scene = this@FavoritesScene
-            scene.onGetFavoritesLocal(mKeyword, mTaskId)
+        mModifyGiList.clear()
+        migrating = true
+        val name = mFavCatArray?.getOrNull(slot)
+        lifecycleScope.launch {
+            try {
+                val remaining = withIOContext {
+                    FavoriteMigration.move(snapshot, slot, EhApplication.ehDatabase.localFavoritesDao(),
+                        EhEngine::moveFavorite) { gid, target ->
+                        EhDB.updateHistoryFavSlot(gid, target)
+                        SimpleHandler.getInstance().post {
+                            EhApplication.favouriteStatusRouter.modifyFavourites(gid, target, name)
+                        }
+                    }
+                }
+                if (remaining > 0 && isAdded) showTip(R.string.favorite_move_incomplete, LENGTH_LONG)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isAdded) showTip(R.string.favorite_move_incomplete, LENGTH_LONG)
+            } finally {
+                migrating = false
+                if (view != null && mUrlBuilder?.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) mHelper?.refresh()
+            }
         }
-
-        override fun onCancel() {}
     }
 
     private inner class GetFavoritesListener(
         context: Context,
         private val mTaskId: Int,
-        // Local fav is shown now, but operation need be done for cloud fav
-        private val mLocal: Boolean,
-        private val mKeyword: String?,
-        private val mGidArray: LongArray?,
-        private val mSlot: Int,
     ) : EhCallback<FavoritesScene?, FavoritesParser.Result>(context) {
         override fun onSuccess(result: FavoritesParser.Result) {
-            // Put fav cat
             Settings.favCat = result.catArray
             Settings.favCount = result.countArray
-            val scene = this@FavoritesScene
-            scene.updateHistoryFavSlot(mGidArray, mSlot)
-            if (mLocal) {
-                scene.onGetFavoritesLocal(mKeyword, mTaskId)
-            } else {
-                scene.onGetFavoritesSuccess(result, mTaskId)
-            }
+            onGetFavoritesSuccess(result, mTaskId)
         }
 
-        override fun onFailure(e: Exception) {
-            val scene = this@FavoritesScene
-            if (mLocal) {
-                Log.e("FavoritesScene", "Error", e)
-                scene.onGetFavoritesLocal(mKeyword, mTaskId)
-            } else {
-                scene.onGetFavoritesFailure(e, mTaskId)
-            }
-        }
+        override fun onFailure(e: Exception) = onGetFavoritesFailure(e, mTaskId)
 
         override fun onCancel() {}
     }
@@ -915,6 +867,78 @@ class FavoritesScene :
         }
     }
 
+    private fun deleteLocalSelection() {
+        val rows = mModifyGiList.map { LocalFavoriteInfo(it) }
+        mModifyGiList.clear()
+        LocalActions.submit({ EhDB.editLocalFavorites(rows, false) }) { result ->
+            if (result.isFailure) {
+                if (isAdded) showTip(R.string.remove_from_favorite_failure, LENGTH_LONG)
+                return@submit
+            }
+            for (row in rows) {
+                EhApplication.favouriteStatusRouter.publish(row.gid) { it.updateLocalFavorite(false) }
+            }
+            if (view != null && mUrlBuilder?.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) mHelper?.refresh()
+        }
+    }
+
+    private fun changeCloudSelection(target: Int, copyLocal: Boolean = false) {
+        val helper = mHelper ?: return
+        val url = mUrlBuilder?.build() ?: return
+        val rows = mModifyGiList.distinctBy { it.gid }
+        mModifyGiList.clear()
+        if (rows.isEmpty() || cloudJob?.isActive == true) return
+        val selection = rows.map { EhEngine.CloudFavorite(it.gid, it.token, it.favoriteSlot) }
+        val copies = if (copyLocal) rows.map { LocalFavoriteInfo(it).apply { time = System.currentTimeMillis() } } else emptyList()
+        cloudJob = viewLifecycleOwner.lifecycleScope.launch {
+            var copied = false
+            try {
+                if (copyLocal) {
+                    val count = withIOContext {
+                        EhDB.putLocalFavorites(copies)
+                        EhApplication.ehDatabase.localFavoritesDao().count()
+                    }
+                    copied = true
+                    mFavLocalCount = count
+                    Settings.putFavLocalCount(count)
+                    mDrawerAdapter?.notifyDataSetChanged()
+                }
+                val changes = withIOContext {
+                    EhEngine.modifyFavorites(url, selection, target) { !copyLocal || EhDB.containLocalFavorites(it) }
+                }
+                val slots = withIOContext { EhDB.applyCloudFavorites(changes.confirmed, target) }
+                for (item in selection) {
+                    val slot = slots[item.gid] ?: continue
+                    EhApplication.favouriteStatusRouter.modifyFavourites(item.gid, slot, mFavCatArray?.getOrNull(slot))
+                    if (item.source != slot) {
+                        mFavCountArray?.let { counts ->
+                            if (item.source in counts.indices) counts[item.source] = (counts[item.source] - 1).coerceAtLeast(0)
+                            if (slot in counts.indices) counts[slot]++
+                        }
+                    }
+                }
+                if (slots.isNotEmpty()) {
+                    mFavCountArray?.let {
+                        Settings.favCount = it
+                        mFavCountSum = it.sum()
+                        Settings.putFavCloudCount(mFavCountSum)
+                    }
+                    mDrawerAdapter?.notifyDataSetChanged()
+                    helper.applyChanges(slots)
+                }
+                val failed = changes.failed.size
+                val unknown = selection.size - slots.size - failed
+                val message = if (unknown + failed == 0) getString(R.string.cloud_batch_done, slots.size)
+                    else getString(R.string.cloud_batch_incomplete, slots.size, failed, unknown)
+                showTip(if (copied) getString(R.string.cloud_batch_copied, message) else message, LENGTH_LONG)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showTip(if (copyLocal && !copied) R.string.add_to_favorite_failure else R.string.cloud_batch_sync_error, LENGTH_LONG)
+            }
+        }
+    }
+
     private inner class DeleteDialogHelper :
         DialogInterface.OnClickListener,
         DialogInterface.OnCancelListener {
@@ -926,25 +950,10 @@ class FavoritesScene :
                 return
             }
             mRecyclerView!!.outOfCustomChoiceMode()
-            mFavSlot = -2
             if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Delete local fav
-                val gidArray = LongArray(mModifyGiList.size)
-                var i = 0
-                val n = mModifyGiList.size
-                while (i < n) {
-                    gidArray[i] = mModifyGiList[i].gid
-                    i++
-                }
-                // DB Actions
-                EhDB.removeLocalFavorites(gidArray)
-                updateHistoryFavSlot(gidArray, mFavSlot)
-                mModifyGiList.clear()
-                mHelper!!.refresh()
+                deleteLocalSelection()
             } else { // Delete cloud fav
-                mEnableModify = true
-                mModifyFavCat = -1
-                mModifyAdd = false
-                mHelper!!.refresh()
+                changeCloudSelection(-1)
             }
         }
 
@@ -971,34 +980,11 @@ class FavoritesScene :
             }
             mRecyclerView!!.outOfCustomChoiceMode()
             if (srcCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Move from local to cloud
-                val gidArray = LongArray(mModifyGiList.size)
-                var i = 0
-                val n = mModifyGiList.size
-                while (i < n) {
-                    gidArray[i] = mModifyGiList[i].gid
-                    i++
-                }
-                // DB Actions
-                EhDB.removeLocalFavorites(gidArray)
-                mEnableModify = true
-                mModifyFavCat = dstCat
-                mModifyAdd = true
-                mFavSlot = dstCat
-                mHelper!!.refresh()
+                migrateLocal(dstCat)
             } else if (dstCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Move from cloud to local
-                // DB Actions
-                EhDB.putLocalFavorites(mModifyGiList)
-                mEnableModify = true
-                mModifyFavCat = -1
-                mModifyAdd = false
-                mFavSlot = -1
-                mHelper!!.refresh()
+                changeCloudSelection(-1, copyLocal = true)
             } else {
-                mEnableModify = true
-                mModifyFavCat = dstCat
-                mModifyAdd = false
-                mFavSlot = dstCat
-                mHelper!!.refresh()
+                changeCloudSelection(dstCat)
             }
         }
 
@@ -1025,6 +1011,15 @@ class FavoritesScene :
     }
 
     private inner class FavoritesHelper : GalleryInfoContentHelper() {
+        fun applyChanges(slots: Map<Long, Int>) {
+            val category = mUrlBuilder?.favCat ?: return
+            removeRows { row ->
+                val slot = slots[row?.gid] ?: return@removeRows false
+                row?.updateFavorite(slot, mFavCatArray?.getOrNull(slot))
+                slot < 0 || category >= 0 && category != slot
+            }
+        }
+
         override fun getPageData(
             taskId: Int,
             type: Int,
@@ -1036,67 +1031,8 @@ class FavoritesScene :
             if (null == activity || null == mUrlBuilder || null == mClient) {
                 return
             }
-            if (mEnableModify) {
-                mEnableModify = false
-                val local = mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL
-                val gidArray = LongArray(mModifyGiList.size)
-                if (mModifyAdd) {
-                    val tokenArray = arrayOfNulls<String>(mModifyGiList.size)
-                    var i = 0
-                    val n = mModifyGiList.size
-                    while (i < n) {
-                        val gi = mModifyGiList[i]
-                        gidArray[i] = gi.gid
-                        tokenArray[i] = gi.token
-                        i++
-                    }
-                    val modifyGiListBackup: List<GalleryInfo> = ArrayList(mModifyGiList)
-                    mModifyGiList.clear()
-                    val request = EhRequest()
-                    request.setMethod(EhClient.METHOD_ADD_FAVORITES_RANGE)
-                    request.setCallback(
-                        AddFavoritesListener(
-                            context,
-                            taskId,
-                            mUrlBuilder!!.keyword,
-                            modifyGiListBackup,
-                            gidArray,
-                            mFavSlot,
-                        ),
-                    )
-                    request.setArgs(gidArray, tokenArray, mModifyFavCat)
-                    request.enqueue(this@FavoritesScene)
-                } else {
-                    var i = 0
-                    val n = mModifyGiList.size
-                    while (i < n) {
-                        gidArray[i] = mModifyGiList[i].gid
-                        i++
-                    }
-                    mModifyGiList.clear()
-                    val url: String = if (local) {
-                        // Local fav is shown now, but operation need be done for cloud fav
-                        EhUrl.favoritesUrl
-                    } else {
-                        mUrlBuilder!!.build()
-                    }
-                    mUrlBuilder!!.setIndex(index, true)
-                    val request = EhRequest()
-                    request.setMethod(EhClient.METHOD_MODIFY_FAVORITES)
-                    request.setCallback(
-                        GetFavoritesListener(
-                            context,
-                            taskId,
-                            local,
-                            mUrlBuilder!!.keyword,
-                            gidArray,
-                            mFavSlot,
-                        ),
-                    )
-                    request.setArgs(url, gidArray, mModifyFavCat)
-                    request.enqueue(this@FavoritesScene)
-                }
-            } else if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
+            cloudJob?.cancel()
+            if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
                 val keyword = mUrlBuilder!!.keyword
                 SimpleHandler.getInstance().post { onGetFavoritesLocal(keyword, taskId) }
             } else {
@@ -1105,16 +1041,7 @@ class FavoritesScene :
                 val url = mUrlBuilder!!.build()
                 val request = EhRequest()
                 request.setMethod(EhClient.METHOD_GET_FAVORITES)
-                request.setCallback(
-                    GetFavoritesListener(
-                        context,
-                        taskId,
-                        false,
-                        mUrlBuilder!!.keyword,
-                        null,
-                        -2,
-                    ),
-                )
+                request.setCallback(GetFavoritesListener(context, taskId))
                 request.setArgs(url)
                 request.enqueue(this@FavoritesScene)
             }

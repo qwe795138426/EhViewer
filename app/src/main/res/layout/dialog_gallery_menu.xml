@@ -14,292 +14,245 @@
   ~ limitations under the License.
   -->
 
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/ReaderPanelGroup">
 
-    <LinearLayout
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/reader_sections"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:divider="@drawable/spacer_keyline"
-        android:orientation="vertical"
-        android:paddingHorizontal="?dialogPreferredPadding"
-        android:paddingTop="@dimen/abc_dialog_padding_top_material"
-        android:showDividers="middle">
+        android:layout_marginHorizontal="12dp"
+        android:background="@android:color/transparent"
+        android:minHeight="48dp"
+        app:tabIndicatorColor="@color/action_ink"
+        app:tabIndicatorFullWidth="false"
+        app:tabMode="fixed"
+        app:tabPaddingStart="2dp"
+        app:tabPaddingEnd="2dp"
+        app:tabTextAppearance="@style/ReaderTabLabel"
+        app:tabTextColor="@color/gallery_meta"
+        app:tabSelectedTextColor="@color/action_ink"
+        app:tabRippleColor="@color/surface_ripple" />
 
-        <LinearLayout
+    <com.hippo.widget.MaxSizeContainer
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:maxHeight="444dp">
+
+        <!-- Measure the largest section so tabs and actions stay put when switching.
+             Each section owns its scroll position and cannot scroll into empty space. -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:measureAllChildren="true">
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_screen_rotation"
-                android:textColor="?android:attr/textColorPrimary" />
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/reader_layout_scroll"
+                style="@style/ReaderPanelScroll">
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/screen_rotation"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/screen_rotation_entries" />
+                <LinearLayout
+                    android:id="@+id/reader_layout_page"
+                    style="@style/ReaderPanelGroup">
 
-        </LinearLayout>
+                    <TextView
+                        style="@style/ReaderHeading"
+                        android:labelFor="@+id/reading_direction"
+                        android:text="@string/settings_read_reading_direction" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@id/reading_direction"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_reading_direction"
-                android:textColor="?android:attr/textColorPrimary" />
+                    <LinearLayout
+                        android:id="@+id/double_options"
+                        style="@style/ReaderPanelGroup">
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/reading_direction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/reading_direction_entries" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/one_hand_taps"
+                            style="@style/ReaderPanelSwitch"
+                            android:text="@string/reader_one_hand_taps" />
 
-        </LinearLayout>
+                        <TextView
+                            style="@style/ReaderHeading"
+                            android:labelFor="@+id/double_page"
+                            android:text="@string/settings_read_double_page" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@id/double_page"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_double_page"
-                android:textColor="?android:attr/textColorPrimary" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/double_page_offset"
+                            style="@style/ReaderPanelSwitch"
+                            android:text="@string/settings_read_double_page_offset" />
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/double_page"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/double_page_entries" />
+                        <com.hippo.ehviewer.widget.ReaderOption
+                            android:id="@+id/page_scaling"
+                            style="@style/ReaderPanelChoice"
+                            android:text="@string/settings_read_page_scaling" />
 
-        </LinearLayout>
+                        <com.hippo.ehviewer.widget.ReaderOption
+                            android:id="@+id/start_position"
+                            style="@style/ReaderPanelChoice"
+                            android:text="@string/settings_read_start_position" />
+                    </LinearLayout>
 
-        <Switch
-            android:id="@+id/double_page_offset"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_double_page_offset"
-            android:textColor="?android:attr/textColorPrimary" />
+                    <LinearLayout style="@style/ReaderPanelGroup"
+                        android:paddingTop="6dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/page_interval_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/gallery_title"
+                            android:textSize="15sp"
+                            android:labelFor="@+id/page_interval"
+                            android:text="@string/settings_read_show_page_interval" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_page_scaling"
-                android:textColor="?android:attr/textColorPrimary" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@id/page_interval"
+                            style="@style/ReaderPanelSlider"
+                            android:contentDescription="@string/settings_read_show_page_interval"
+                            android:valueTo="100" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/page_scaling"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/page_scaling_entries" />
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/reader_screen_scroll"
+                style="@style/ReaderPanelScroll"
+                android:visibility="gone">
 
-        </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/reader_screen_page"
+                    style="@style/ReaderPanelGroup">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                    <com.hippo.ehviewer.widget.ReaderOption
+                        android:id="@+id/screen_rotation"
+                        style="@style/ReaderPanelChoice"
+                        android:text="@string/settings_read_screen_rotation" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_start_position"
-                android:textColor="?android:attr/textColorPrimary" />
+                    <com.hippo.ehviewer.widget.ReaderOption
+                        android:id="@+id/read_theme"
+                        style="@style/ReaderPanelChoice"
+                        android:text="@string/settings_read_theme" />
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/start_position"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/start_position_entries" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/reading_fullscreen"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_reading_fullscreen" />
 
-        </LinearLayout>
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/keep_screen_on"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_keep_screen_on" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/custom_screen_lightness"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_custom_screen_lightness" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="1"
-                android:text="@string/settings_read_theme"
-                android:textColor="?android:attr/textColorPrimary" />
+                    <LinearLayout style="@style/ReaderPanelGroup"
+                        android:paddingTop="6dp">
 
-            <com.hippo.widget.CuteSpinner
-                android:id="@+id/read_theme"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="2"
-                android:entries="@array/read_theme_entries" />
+                        <TextView
+                            android:id="@+id/screen_lightness_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/gallery_title"
+                            android:textSize="15sp"
+                            android:labelFor="@+id/screen_lightness"
+                            android:text="@string/settings_read_custom_screen_lightness" />
 
-        </LinearLayout>
+                        <com.google.android.material.slider.Slider
+                            android:id="@id/screen_lightness"
+                            style="@style/ReaderPanelSlider"
+                            android:contentDescription="@string/settings_read_custom_screen_lightness"
+                            android:valueTo="200" />
+                    </LinearLayout>
 
-        <Switch
-            android:id="@+id/keep_screen_on"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_keep_screen_on"
-            android:textColor="?android:attr/textColorPrimary" />
+                    <TextView
+                        style="@style/ReaderHeading"
+                        android:text="@string/reader_hud" />
 
-        <Switch
-            android:id="@+id/show_clock"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_show_clock"
-            android:textColor="?android:attr/textColorPrimary" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/show_clock"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_show_clock" />
 
-        <Switch
-            android:id="@+id/show_progress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_show_progress"
-            android:textColor="?android:attr/textColorPrimary" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/show_progress"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_show_progress" />
 
-        <Switch
-            android:id="@+id/show_battery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_show_battery"
-            android:textColor="?android:attr/textColorPrimary" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/show_battery"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_show_battery" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/reader_turn_scroll"
+                style="@style/ReaderPanelScroll"
+                android:visibility="gone">
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="4"
-                android:labelFor="@id/page_interval"
-                android:text="@string/settings_read_show_page_interval"
-                android:textColor="?android:attr/textColorPrimary" />
+                <LinearLayout
+                    android:id="@+id/reader_turn_page"
+                    style="@style/ReaderPanelGroup">
 
-            <SeekBar
-                android:id="@+id/page_interval"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="5"
-                android:max="100" />
+                    <LinearLayout style="@style/ReaderPanelGroup"
+                        android:paddingTop="6dp">
 
-        </LinearLayout>
+                        <TextView
+                            android:id="@+id/turn_page_interval_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/gallery_title"
+                            android:textSize="15sp"
+                            android:labelFor="@+id/turn_page_interval"
+                            android:text="@string/settings_read_turn_page_interval" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                        <com.google.android.material.slider.Slider
+                            android:id="@id/turn_page_interval"
+                            style="@style/ReaderPanelSlider"
+                            android:contentDescription="@string/settings_read_turn_page_interval"
+                            android:valueTo="14" />
+                    </LinearLayout>
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="4"
-                android:text="@string/settings_read_turn_page_interval"
-                android:textColor="?android:attr/textColorPrimary" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/volume_page"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_volume_page" />
 
-            <SeekBar
-                android:id="@+id/turn_page_interval"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="5"
-                android:max="14" />
+                    <LinearLayout style="@style/ReaderPanelGroup"
+                        android:paddingTop="6dp">
 
-        </LinearLayout>
+                        <TextView
+                            android:id="@+id/volume_page_interval_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/gallery_title"
+                            android:textSize="15sp"
+                            android:labelFor="@+id/volume_page_interval"
+                            android:text="@string/settings_read_volume_page_interval" />
 
-        <Switch
-            android:id="@+id/volume_page"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_volume_page"
-            android:textColor="?android:attr/textColorPrimary" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@id/volume_page_interval"
+                            style="@style/ReaderPanelSlider"
+                            android:contentDescription="@string/settings_read_volume_page_interval"
+                            android:valueTo="14" />
+                    </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_weight="4"
-                android:text="@string/settings_read_volume_page_interval"
-                android:textColor="?android:attr/textColorPrimary" />
-
-            <SeekBar
-                android:id="@+id/volume_page_interval"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="5"
-                android:max="14" />
-
-        </LinearLayout>
-
-        <Switch
-            android:id="@+id/reverse_volume_page"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_reverse_volume"
-            android:textColor="?android:attr/textColorPrimary" />
-
-        <Switch
-            android:id="@+id/reading_fullscreen"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_reading_fullscreen"
-            android:textColor="?android:attr/textColorPrimary" />
-
-        <Switch
-            android:id="@+id/custom_screen_lightness"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_read_custom_screen_lightness"
-            android:textColor="?android:attr/textColorPrimary" />
-
-        <SeekBar
-            android:id="@+id/screen_lightness"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="200" />
-
-    </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/reverse_volume_page"
+                        style="@style/ReaderPanelSwitch"
+                        android:text="@string/settings_read_reverse_volume" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </FrameLayout>
+    </com.hippo.widget.MaxSizeContainer>
+</LinearLayout>

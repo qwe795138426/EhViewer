@@ -36,20 +36,31 @@ public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvide
     }
 
     @Override
+    public void onViewport(int first, int last) {
+        for (int i = 0; i < mGalleryView.getComponentCount(); ++i) {
+            if (mGalleryView.getComponent(i) instanceof GalleryPageView page) {
+                int index = page.getIndex();
+                page.setInViewport(index >= first && index <= last);
+            }
+        }
+        mProvider.onViewport(first, last);
+    }
+
+    @Override
     public void onBind(GalleryPageView view, int index) {
-        mProvider.request(index);
-        view.showInfo();
-        view.setImage(null);
-        view.setPage(index + 1);
-        view.setProgress(GalleryPageView.PROGRESS_INDETERMINATE);
-        view.setError(null, null);
+        view.resetPage();
+        ImageWrapper cached = mProvider.acquireCachedImage(index);
+        if (cached != null) {
+            showImage(view, cached);
+        } else {
+            mProvider.bindPage(index);
+        }
     }
 
     @Override
     public void onUnbind(GalleryPageView view, int index) {
         mProvider.cancelRequest(index);
-        view.setImage(null);
-        view.setError(null, null);
+        view.resetPage();
     }
 
     @Override
@@ -63,14 +74,10 @@ public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvide
     }
 
     @Override
-    public void onPageWait(int index) {
+    public void onPageStart(int index, boolean force) {
         GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(GalleryPageView.PROGRESS_INDETERMINATE);
-            page.setError(null, null);
+        if (page != null && (force || page.isError())) {
+            page.restartLoading();
         }
     }
 
@@ -78,30 +85,26 @@ public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvide
     public void onPagePercent(int index, float percent) {
         GalleryPageView page = findPageByIndex(index);
         if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(percent);
-            page.setError(null, null);
+            page.setTransferProgress(percent);
         }
+    }
+
+    protected void onImageShown(int index) {
+    }
+
+    private void showImage(GalleryPageView page, ImageWrapper image) {
+        ImageTexture texture = new ImageTexture(image);
+        mUploader.addTexture(texture);
+        page.showImage(texture);
+        onImageShown(page.getIndex());
     }
 
     @Override
     public void onPageSucceed(int index, ImageWrapper image) {
         GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
+        if (page != null && !page.isLoaded() && !page.isError()) {
             if (image.obtain()) {
-                ImageTexture imageTexture = new ImageTexture(image);
-                mUploader.addTexture(imageTexture);
-                page.showImage();
-                page.setImage(imageTexture);
-                page.setPage(index + 1);
-                page.setProgress(GalleryPageView.PROGRESS_GONE);
-                page.setError(null, null);
-            } else {
-                // The image is recycled, request again.
-                // TODO request loop ?
-                mProvider.request(index);
+                showImage(page, image);
             }
         }
     }
@@ -109,12 +112,8 @@ public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvide
     @Override
     public void onPageFailed(int index, String error) {
         GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(GalleryPageView.PROGRESS_GONE);
-            page.setError(error, mGalleryView);
+        if (page != null && !page.isLoaded() && !page.isError()) {
+            page.showError(error, mGalleryView);
         }
     }
 
@@ -122,8 +121,15 @@ public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvide
     public void onDataChanged(int index) {
         GalleryPageView page = findPageByIndex(index);
         if (page != null) {
+            page.restartLoading();
             mProvider.request(index);
         }
+    }
+
+    @Override
+    public boolean isPageLoaded(int index) {
+        GalleryPageView page = findPageByIndex(index);
+        return page != null && page.isLoaded();
     }
 
     private GalleryPageView findPageByIndex(int index) {

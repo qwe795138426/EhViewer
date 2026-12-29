@@ -16,7 +16,8 @@
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="12dp"
     android:orientation="vertical"
     android:paddingHorizontal="16dp">
 
@@ -24,15 +25,17 @@
         android:id="@+id/rating_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="8dp"
         android:gravity="center_horizontal"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/text_little_small" />
+        android:textColor="@color/action_ink"
+        android:textSize="18sp"
+        android:fontFamily="sans-serif-medium" />
 
     <com.hippo.ehviewer.widget.GalleryRatingBar
         android:id="@+id/rating_view"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:layout_gravity="center_horizontal"
         android:theme="@style/RatingBarTheme" />
 

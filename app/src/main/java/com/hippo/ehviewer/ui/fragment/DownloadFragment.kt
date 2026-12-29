@@ -19,7 +19,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -106,7 +106,7 @@ class DownloadFragment : BasePreferenceFragment() {
             if (file != null &&
                 !UniFile.isFileUri(Settings.downloadLocation!!.uri)
             ) {
-                AlertDialog.Builder(requireContext())
+                MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.settings_download_download_location)
                     .setMessage(file.uri.toString())
                     .setPositiveButton(R.string.settings_download_pick_new_location) { _, _ -> openDirPickerL() }

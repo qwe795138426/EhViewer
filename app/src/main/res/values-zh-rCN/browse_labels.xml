@@ -1,0 +1,29 @@
+<resources>
+    <string name="browse_latest">最新</string>
+    <string name="browse_follow">订阅</string>
+    <string name="browse_popular">热门</string>
+    <string name="browse_rank">排行</string>
+    <string name="browse_search">搜索漫画</string>
+    <string name="browse_guest">游客</string>
+    <string name="browse_tools">翻页与刷新</string>
+    <string name="browse_close_tools">收起工具</string>
+    <string name="browse_jump">跳至画廊编号或末页</string>
+    <string name="browse_theme_light">切换浅色模式</string>
+    <string name="pref_protect">访问保护</string>
+    <string name="pref_records">阅读记录</string>
+    <string name="pref_searches">搜索记录</string>
+    <string name="pref_site">账号与站点</string>
+    <string name="pref_look">外观与启动页</string>
+    <string name="pref_cards">书目卡片</string>
+    <string name="pref_details">详情与预览</string>
+    <string name="pref_tags">标签与过滤</string>
+    <string name="pref_alerts">网络与消息</string>
+    <string name="pref_paging">排版与页面</string>
+    <string name="pref_display">屏幕与亮度</string>
+    <string name="pref_turn">自动翻页与音量键</string>
+    <string name="pref_indicators">阅读信息</string>
+    <string name="panel_proxy_type">连接方式</string>
+    <string name="panel_rule_type">匹配范围</string>
+    <string name="browse_last">末页</string>
+    <string name="browse_select_all">全选</string>
+</resources>

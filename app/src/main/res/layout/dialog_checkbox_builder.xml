@@ -16,19 +16,20 @@
 
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:background="?selectableItemBackground"
     android:minHeight="?listPreferredItemHeightSmall"
     android:orientation="vertical"
     android:paddingHorizontal="?attr/dialogPreferredPadding">
 
-    <androidx.appcompat.widget.AppCompatCheckBox
+    <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/checkbox"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
+        android:minHeight="48dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
         android:background="@null"
-        android:clickable="false"
-        android:focusable="false" />
+        android:clickable="true"
+        android:focusable="true" />
 
 </FrameLayout>

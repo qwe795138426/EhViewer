@@ -19,12 +19,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.View
 import android.widget.LinearLayout
-import android.widget.SeekBar
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.hippo.ehviewer.R
-import com.hippo.yorozuya.ViewUtils
 
 class SeekBarPanel @JvmOverloads constructor(
     context: Context,
@@ -35,8 +35,57 @@ class SeekBarPanel @JvmOverloads constructor(
     attrs,
     defStyle,
 ) {
-    private val mLocation = IntArray(2)
-    private var mSeekBar: SeekBar? = null
+    private lateinit var actions: View
+    private lateinit var preview: TextView
+    private var fingerX = 0f
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onFinishInflate() {
+        super.onFinishInflate()
+        actions = findViewById(R.id.reader_actions)
+        preview = findViewById(R.id.reader_seek_preview)
+        findViewById<ReversibleSeekBar>(R.id.seek_bar).setOnTouchListener { bar, event ->
+            // Both rows share a left edge. Keep the physical coordinate before RTL mirroring,
+            // including moves between discrete page ticks (or within a one-page book).
+            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+                fingerX = bar.left + event.x
+                positionPreview()
+            }
+            false
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        positionPreview()
+    }
+
+    private fun positionPreview() {
+        if (preview.visibility == VISIBLE) {
+            val maxLeft = (actions.width - preview.width).coerceAtLeast(0).toFloat()
+            preview.x = (fingerX - preview.width / 2f).coerceIn(0f, maxLeft)
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    fun showPreview(target: Int, current: Int, total: Int) {
+        if (target !in 0 until total || current !in 0 until total) return
+        val delta = target - current
+        val span = when {
+            delta > 0 -> "+$delta"
+            delta < 0 -> "−${-delta}"
+            else -> "±0"
+        }
+        val page = target + 1
+        preview.text = "$page/$total  ·  ${page * 100L / total}%  ·  $span"
+        actions.visibility = INVISIBLE
+        preview.visibility = VISIBLE
+    }
+
+    fun hidePreview() {
+        preview.visibility = GONE
+        actions.visibility = VISIBLE
+    }
 
     init {
         val initialLeft = paddingLeft
@@ -52,26 +101,6 @@ class SeekBarPanel @JvmOverloads constructor(
                 initialBottom + navigationBars.bottom,
             )
             insets
-        }
-    }
-
-    override fun onFinishInflate() {
-        super.onFinishInflate()
-        mSeekBar = ViewUtils.`$$`(this, R.id.seek_bar) as SeekBar
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (mSeekBar == null) {
-            return super.onTouchEvent(event)
-        } else {
-            ViewUtils.getLocationInAncestor(mSeekBar, mLocation, this)
-            val offsetX = -mLocation[0].toFloat()
-            val offsetY = -mLocation[1].toFloat()
-            event.offsetLocation(offsetX, offsetY)
-            mSeekBar!!.onTouchEvent(event)
-            event.offsetLocation(-offsetX, -offsetY)
-            return true
         }
     }
 }

@@ -44,7 +44,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.hippo.easyrecyclerview.EasyRecyclerView
 import com.hippo.easyrecyclerview.LinearDividerItemDecoration
-import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhTagDatabase
@@ -59,8 +58,10 @@ import com.hippo.yorozuya.SimpleAnimatorListener
 import com.hippo.yorozuya.ViewUtils
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,6 +92,7 @@ class SearchBar @JvmOverloads constructor(
     private val mSuggestionList = mutableListOf<Suggestion>()
     private val suggestionLock = Mutex()
     private var mAllowEmptySearch = true
+    var localFilter = false
     private var mInAnimation = false
     private var mHelper: Helper? = null
     private var mSuggestionProvider: SuggestionProvider? = null
@@ -145,12 +147,16 @@ class SearchBar @JvmOverloads constructor(
 
     @SuppressLint("NotifyDataSetChanged")
     @OptIn(DelicateCoroutinesApi::class)
-    private fun updateSuggestions(scrollToTop: Boolean = true) {
+    private fun updateSuggestions(scrollToTop: Boolean = true, typing: Boolean = false) {
         updateSuggestionJob?.cancel()
+        if (mState != STATE_SEARCH_LIST) return
+        val text = mEditText.text.toString()
         updateSuggestionJob = launchIO {
+            if (typing && text.isNotEmpty()) delay(140)
             suggestionLock.withLock {
-                val newList = mergedSuggestionFlow().toList()
+                val newList = mergedSuggestionFlow(text).take(if (text.isEmpty()) 128 else 48).toList()
                 withUIContext {
+                    if (mState != STATE_SEARCH_LIST || text != mEditText.text.toString()) return@withUIContext
                     mSuggestionList.clear()
                     mSuggestionList.addAll(newList)
                     if (mSuggestionList.isEmpty()) {
@@ -167,13 +173,15 @@ class SearchBar @JvmOverloads constructor(
         }
     }
 
-    private fun mergedSuggestionFlow(): Flow<Suggestion> = flow {
-        val text = mEditText.text.toString()
+    private fun mergedSuggestionFlow(text: String): Flow<Suggestion> = flow {
+        if (localFilter) return@flow
         mSuggestionProvider?.run { providerSuggestions(text)?.forEach { emit(it) } }
-        searchDatabase.getSuggestions(text, 128).forEach { emit(KeywordSuggestion(it)) }
+        val historyLimit = if (text.isEmpty()) 128 else 8
+        SearchHistory.suggestions(text, historyLimit).forEach { emit(KeywordSuggestion(it)) }
         EhTagDatabase.takeIf { it.isInitialized() }?.run {
             if (text.isNotEmpty() && !text.endsWith(" ")) {
-                val keyword = text.substringAfterLast(" ")
+                val keyword = text.substringAfterLast(' ').removePrefix("-")
+                if (keyword.isBlank()) return@flow
                 val translate =
                     Settings.showTagTranslations && isTranslatable(context)
                 arrayOf(TYPE_EQUAL, TYPE_START, TYPE_CONTAIN).forEach { type ->
@@ -230,8 +238,7 @@ class SearchBar @JvmOverloads constructor(
         if (!mAllowEmptySearch && query.isEmpty()) {
             return
         }
-        // Put it into db
-        searchDatabase.addQuery(query)
+        if (!localFilter) SearchHistory.add(query)
         // Callback
         mHelper?.onApplySearch(query)
     }
@@ -280,6 +287,7 @@ class SearchBar @JvmOverloads constructor(
                     mOnStateChangeListener?.onStateChange(this, state, oldState, animation)
                 }
                 STATE_SEARCH_LIST -> {
+                    updateSuggestionJob?.cancel()
                     hideImeAndSuggestionsList(animation)
                     if (state == STATE_NORMAL) {
                         mViewTransition.showView(0, animation)
@@ -389,7 +397,17 @@ class SearchBar @JvmOverloads constructor(
     }
 
     override fun afterTextChanged(s: Editable) {
-        updateSuggestions()
+        updateSuggestions(typing = true)
+    }
+
+    override fun onDetachedFromWindow() {
+        updateSuggestionJob?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (mState == STATE_SEARCH_LIST) updateSuggestions()
     }
 
     override fun onClick() {
@@ -455,6 +473,8 @@ class SearchBar @JvmOverloads constructor(
     private class SuggestionHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val text1: TextView = itemView.findViewById(android.R.id.text1)
         val text2: TextView = itemView.findViewById(android.R.id.text2)
+        val source: android.widget.ImageView = itemView.findViewById(R.id.suggestion_source)
+        val exclude: TextView = itemView.findViewById(R.id.exclude_tag)
     }
 
     private inner class SuggestionAdapter(
@@ -464,7 +484,25 @@ class SearchBar @JvmOverloads constructor(
 
         override fun onBindViewHolder(holder: SuggestionHolder, position: Int) {
             val suggestion = mSuggestionList.getOrNull(position) ?: return
+            holder.source.setImageResource(
+                when (suggestion) {
+                    is KeywordSuggestion -> R.drawable.v_history_black_x24
+                    is TagSuggestion -> R.drawable.suggestion_tag
+                    else -> R.drawable.suggestion_open
+                },
+            )
             val text1 = suggestion.getText(holder.text1)
+            holder.exclude.isVisible = suggestion is TagSuggestion || suggestion is KeywordSuggestion
+            holder.exclude.setText(if (suggestion is KeywordSuggestion) R.string.delete else R.string.exclude_tag_action)
+            holder.exclude.contentDescription = if (suggestion is KeywordSuggestion) {
+                context.getString(R.string.zh_delete_query, text1)
+            } else null
+            holder.exclude.setOnClickListener {
+                when (val current = mSuggestionList.getOrNull(holder.bindingAdapterPosition)) {
+                    is TagSuggestion -> current.insert(exclude = true)
+                    is KeywordSuggestion -> if (current === suggestion) current.onLongClick()
+                }
+            }
             val text2 = suggestion.getText(holder.text2)
             holder.text1.text = text1
             if (text2 == null) {
@@ -502,13 +540,15 @@ class SearchBar @JvmOverloads constructor(
             mHint
         }
 
-        override fun onClick() {
+        override fun onClick() = insert(exclude = false)
+
+        fun insert(exclude: Boolean) {
             val editable = mEditText.text as Editable
-            val keywords = editable.toString().substringBeforeLast(" ", "")
+            val start = editable.lastIndexOf(' ') + 1
+            val negative = exclude || editable.getOrNull(start) == '-'
             val keyword = wrapTagKeyword(mKeyword)
-            val newKeywords = if (keywords.isNotEmpty()) "$keywords $keyword" else keyword
-            mEditText.setText(newKeywords)
-            mEditText.setSelection(newKeywords.length)
+            editable.replace(start, editable.length, if (negative) "-$keyword" else keyword)
+            mEditText.setSelection(editable.length)
         }
     }
 
@@ -527,7 +567,7 @@ class SearchBar @JvmOverloads constructor(
         }
 
         override fun onLongClick(): Boolean {
-            searchDatabase.deleteQuery(mKeyword)
+            SearchHistory.delete(mKeyword)
             updateSuggestions(false)
             return true
         }

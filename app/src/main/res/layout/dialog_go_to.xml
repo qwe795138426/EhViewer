@@ -16,31 +16,24 @@
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:paddingHorizontal="?attr/dialogPreferredPadding"
-    android:paddingTop="@dimen/abc_dialog_padding_top_material">
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="12dp">
 
     <TextView
-        android:id="@+id/start"
-        android:layout_width="32dp"
+        android:id="@+id/preview_page_value"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical"
-        android:gravity="center_horizontal" />
+        android:labelFor="@+id/slider"
+        android:textColor="@color/action_ink"
+        android:textSize="16sp" />
 
-    <com.hippo.widget.Slider
-        android:id="@+id/slider"
-        style="@style/Slider"
-        android:layout_width="0dp"
-        android:layout_height="48dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_weight="1" />
-
-    <TextView
-        android:id="@+id/end"
-        android:layout_width="32dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical"
-        android:gravity="center_horizontal" />
-
+    <com.google.android.material.slider.Slider
+        android:id="@id/slider"
+        style="@style/ReaderPanelSlider"
+        android:contentDescription="@string/go_to"
+        android:value="1"
+        android:valueFrom="1"
+        android:valueTo="2" />
 </LinearLayout>

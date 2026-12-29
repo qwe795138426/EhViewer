@@ -19,6 +19,7 @@ package com.hippo.ehviewer.widget;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 
@@ -27,6 +28,24 @@ import androidx.appcompat.widget.AppCompatSeekBar;
 
 public class ReversibleSeekBar extends AppCompatSeekBar {
     private boolean mReverse;
+    private boolean mTouchActive;
+    private boolean mCanceling;
+
+    // Android calls onStopTrackingTouch for both ACTION_UP and ACTION_CANCEL.
+    public boolean isCanceling() {
+        return mCanceling;
+    }
+
+    public void cancelTracking() {
+        if (!mTouchActive) return;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        try {
+            onTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
+    }
 
     public ReversibleSeekBar(Context context) {
         super(context);
@@ -64,17 +83,20 @@ public class ReversibleSeekBar extends AppCompatSeekBar {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) mTouchActive = true;
+        // A late UP after an interrupted drag would otherwise be treated as a tap.
+        if (!mTouchActive) return false;
+        mCanceling = action == MotionEvent.ACTION_CANCEL;
+        if (mCanceling || action == MotionEvent.ACTION_UP) mTouchActive = false;
         boolean reverse = mReverse;
-        float x = 0.0f, y = 0.0f;
-        if (reverse) {
-            x = event.getX();
-            y = event.getY();
-            event.setLocation(getWidth() - x, y);
+        float x = event.getX(), y = event.getY();
+        if (reverse) event.setLocation(getWidth() - x, y);
+        try {
+            return super.onTouchEvent(event);
+        } finally {
+            mCanceling = false;
+            if (reverse) event.setLocation(x, y);
         }
-        boolean result = super.onTouchEvent(event);
-        if (reverse) {
-            event.setLocation(x, y);
-        }
-        return result;
     }
 }

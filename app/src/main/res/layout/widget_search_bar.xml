@@ -34,8 +34,12 @@
                 android:maxLines="1"
                 android:paddingHorizontal="48dp"
                 android:singleLine="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="@dimen/text_little_large" />
+                android:textColor="@color/gallery_title"
+                android:fontFamily="sans-serif-medium"
+                android:drawableStart="@drawable/browse_search"
+                android:drawablePadding="8dp"
+                android:ellipsize="end"
+                android:textSize="16sp" />
 
             <ImageView
                 android:id="@+id/search_menu"
@@ -46,6 +50,16 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:padding="12dp" />
+
+            <ImageButton
+                android:id="@+id/toggle_layout"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="right|center_vertical"
+                android:layout_marginRight="48dp"
+                android:background="?selectableItemBackgroundBorderless"
+                android:tint="?android:attr/textColorSecondary"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/search_action"
@@ -67,12 +81,47 @@
                 android:background="@null"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
+                android:textColor="@color/gallery_title"
+                android:textColorHint="@color/gallery_meta"
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textSize="@dimen/text_little_small"
                 android:visibility="gone" />
 
         </FrameLayout>
+
+        <include layout="@layout/browse_sources" />
+
+        <LinearLayout
+            android:id="@+id/active_filters"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/filter_summary_height"
+            android:background="@color/action_tone"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/filter_summary"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?selectableItemBackground"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:maxLines="2"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/action_ink"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/clear_filters"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:background="?selectableItemBackgroundBorderless"
+                android:contentDescription="@string/clear_filters"
+                android:src="@drawable/v_close_dark_x24"
+                android:tint="?android:attr/textColorPrimary" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/list_container"

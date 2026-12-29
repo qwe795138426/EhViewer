@@ -15,79 +15,117 @@
   -->
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/info"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/detail_summary"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?selectableItemBackground"
-    android:clickable="true"
-    android:focusable="true"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
     android:orientation="vertical"
-    android:padding="@dimen/keyline_margin">
+    android:visibility="gone">
 
-    <TableLayout
+    <LinearLayout
+        android:id="@+id/rate"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="@dimen/keyline_margin">
+        android:background="?selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="48dp">
 
-        <TableRow>
+        <com.hippo.ehviewer.widget.SimpleRatingView
+            android:id="@+id/rating"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no" />
 
-            <TextView
-                android:id="@+id/language"
+        <TextView
+            android:id="@+id/rating_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/gallery_title"
+            android:textSize="15sp" />
+
+        <TextView
+            style="@style/DetailMeta"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/rate"
+            android:textColor="@color/action_ink" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/info"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:minHeight="48dp"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:gravity="center_vertical">
+
+            <com.hippo.widget.AutoWrapLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:gravity="left"
-                android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary" />
+                app:alignment="center">
 
-            <TextView
-                android:id="@+id/pages"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary" />
+                <TextView
+                    android:id="@+id/pages"
+                    style="@style/DetailMeta"
+                    android:layout_marginEnd="16dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/gallery_title"
+                    android:textSize="16sp" />
 
-            <TextView
-                android:id="@+id/size"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="right"
-                android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary" />
+                <TextView
+                    android:id="@+id/language"
+                    style="@style/DetailMeta"
+                    android:layout_marginEnd="16dp" />
 
-        </TableRow>
-
-        <TableRow android:paddingTop="8dp">
+                <TextView
+                    android:id="@+id/size"
+                    style="@style/DetailMeta" />
+            </com.hippo.widget.AutoWrapLayout>
 
             <TextView
                 android:id="@+id/favoredTimes"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="left"
-                android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary" />
+                style="@style/DetailMeta"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:gravity="center_vertical">
 
             <TextView
                 android:id="@+id/posted"
+                style="@style/DetailMeta"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="right"
-                android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary" />
+                android:layout_weight="1" />
 
-        </TableRow>
-    </TableLayout>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="16dp"
-        android:text="@string/more_information"
-        android:textColor="?attr/textColorThemeAccent" />
-
+            <TextView
+                style="@style/DetailMeta"
+                android:layout_width="0dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1.2"
+                android:drawableEnd="@drawable/reader_chevron"
+                android:drawableTint="@color/action_ink"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="end|center_vertical"
+                android:text="@string/more_information"
+                android:textColor="@color/action_ink" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

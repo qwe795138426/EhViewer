@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup" android:exported="false">
+            <meta-data android:name="com.hippo.ehviewer.ListRecoveryProbe"
+                android:value="androidx.startup" />
+        </provider>
+
+        <provider android:name="com.hippo.ehviewer.FaultDocuments"
+            android:authorities="${applicationId}.faults" android:exported="true"
+            android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <provider android:name="com.hippo.ehviewer.HistoryProbe"
+            android:authorities="${applicationId}.history-probe" android:exported="false"
+            android:process=":history_probe" />
+    </application>
+</manifest>

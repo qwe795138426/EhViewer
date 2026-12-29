@@ -16,6 +16,7 @@
 package com.hippo.ehviewer
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.util.Log
 import androidx.paging.PagingSource
@@ -29,11 +30,11 @@ import com.hippo.ehviewer.dao.DownloadLabel
 import com.hippo.ehviewer.dao.EhDatabase
 import com.hippo.ehviewer.dao.Filter
 import com.hippo.ehviewer.dao.HistoryInfo
+import com.hippo.ehviewer.dao.HistoryWrites
 import com.hippo.ehviewer.dao.LocalFavoriteInfo
-import com.hippo.ehviewer.dao.QuickSearch
+import com.hippo.ehviewer.dao.historyProgressMigration
 import com.hippo.ehviewer.download.DownloadManager
-import com.hippo.unifile.UniFile
-import com.hippo.util.sendTo
+import com.hippo.unifile.publishDocument
 
 object EhDB {
     private val TAG = EhDB::class.java.simpleName
@@ -48,26 +49,39 @@ object EhDB {
             }
         }
 
-    @Synchronized
-    fun updateDownloadInfo(downloadInfos: List<DownloadInfo>) {
-        val dao = db.downloadsDao()
-        dao.update(downloadInfos)
+    // UI objects change in place. Freeze each command before dispatch, including reorder
+    // timestamps. The single writer also orders an immediate rename/delete after an insert.
+    private val downloadWriter = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    internal fun awaitDownloadWrites() {
+        check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
+        downloadWriter.submit {}.get()
     }
 
-    @Synchronized
+    private fun DownloadInfo.snapshot() = DownloadInfo(this).also {
+        it.state = state
+        it.time = time
+        it.legacy = legacy
+        it.label = label
+    }
+
+    fun updateDownloadInfo(downloadInfos: List<DownloadInfo>) {
+        val rows = downloadInfos.map { it.snapshot() }
+        downloadWriter.execute { db.downloadsDao().update(rows) }
+    }
+
     fun putDownloadInfo(downloadInfo: DownloadInfo) {
-        db.downloadsDao().run {
-            if (load(downloadInfo.gid) != null) {
-                update(downloadInfo)
-            } else {
-                insert(downloadInfo)
+        val row = downloadInfo.snapshot()
+        downloadWriter.execute {
+            db.downloadsDao().run {
+                if (load(row.gid) != null) update(row) else insert(row)
             }
         }
     }
 
-    @Synchronized
     fun removeDownloadInfo(downloadInfo: DownloadInfo) {
-        db.downloadsDao().delete(downloadInfo)
+        val row = downloadInfo.snapshot()
+        downloadWriter.execute { db.downloadsDao().delete(row) }
     }
 
     @get:Synchronized
@@ -81,8 +95,7 @@ object EhDB {
         return raw?.dirname
     }
 
-    @Synchronized
-    fun putDownloadDirname(gid: Long, dirname: String?) {
+    fun putDownloadDirname(gid: Long, dirname: String?) = downloadWriter.execute {
         val dao = db.downloadDirnameDao()
         var raw = dao.load(gid)
         if (raw != null) {
@@ -94,8 +107,7 @@ object EhDB {
         }
     }
 
-    @Synchronized
-    fun removeDownloadDirname(gid: Long) {
+    fun removeDownloadDirname(gid: Long) = downloadWriter.execute {
         val dao = db.downloadDirnameDao()
         dao.deleteByKey(gid)
     }
@@ -104,35 +116,23 @@ object EhDB {
     val allDownloadLabelList: List<DownloadLabel>
         get() = db.downloadLabelDao().list()
 
-    @Synchronized
     fun addDownloadLabel(label: String): DownloadLabel {
-        val dao = db.downloadLabelDao()
-        val raw = DownloadLabel()
-        raw.label = label
-        raw.time = System.currentTimeMillis()
-        raw.id = dao.insert(raw)
+        val raw = DownloadLabel(label = label, time = System.currentTimeMillis())
+        val snapshot = raw.copy()
+        downloadWriter.execute { raw.id = db.downloadLabelDao().insert(snapshot) }
         return raw
     }
 
-    @Synchronized
-    fun addDownloadLabel(raw: DownloadLabel): DownloadLabel {
-        // Reset id
-        raw.id = null
-        val dao = db.downloadLabelDao()
-        raw.id = dao.insert(raw)
-        return raw
+    fun updateDownloadLabel(raw: DownloadLabel) {
+        val label = raw.label
+        downloadWriter.execute {
+            db.downloadLabelDao().update(raw.copy(label = label))
+        }
     }
 
-    @Synchronized
-    fun updateDownloadLabel(raw: DownloadLabel?) {
-        val dao = db.downloadLabelDao()
-        dao.update(raw!!)
-    }
-
-    @Synchronized
-    fun moveDownloadLabel(fromPosition: Int, toPosition: Int) {
+    fun moveDownloadLabel(fromPosition: Int, toPosition: Int) = downloadWriter.execute {
         if (fromPosition == toPosition) {
-            return
+            return@execute
         }
         val reverse = fromPosition > toPosition
         val offset = if (reverse) toPosition else fromPosition
@@ -154,10 +154,8 @@ object EhDB {
         dao.update(list)
     }
 
-    @Synchronized
-    fun removeDownloadLabel(raw: DownloadLabel?) {
-        val dao = db.downloadLabelDao()
-        dao.delete(raw!!)
+    fun removeDownloadLabel(raw: DownloadLabel) = downloadWriter.execute {
+        db.downloadLabelDao().delete(raw)
     }
 
     @get:Synchronized
@@ -171,7 +169,7 @@ object EhDB {
     @Synchronized
     fun searchLocalFavorites(query: String): List<GalleryInfo> {
         val dao = db.localFavoritesDao()
-        val list = dao.list("%$query%")
+        val list = dao.list(query)
         return ArrayList<GalleryInfo>(list)
     }
 
@@ -211,112 +209,61 @@ object EhDB {
 
     @Synchronized
     fun putLocalFavorites(galleryInfoList: List<GalleryInfo>) {
-        for (gi in galleryInfoList) {
-            putLocalFavorites(gi)
-        }
-    }
-
-    @get:Synchronized
-    val allQuickSearch: List<QuickSearch>
-        get() {
-            val dao = db.quickSearchDao()
-            return dao.list()
-        }
-
-    @Synchronized
-    fun insertQuickSearch(quickSearch: QuickSearch) {
-        val dao = db.quickSearchDao()
-        quickSearch.id = null
-        quickSearch.time = System.currentTimeMillis()
-        quickSearch.id = dao.insert(quickSearch)
-    }
-
-    @Synchronized
-    fun importQuickSearch(quickSearchList: List<QuickSearch?>) {
-        val dao = db.quickSearchDao()
-        for (quickSearch in quickSearchList) {
-            dao.insert(quickSearch!!)
-        }
-    }
-
-    @Synchronized
-    fun deleteQuickSearch(quickSearch: QuickSearch?) {
-        quickSearch ?: return
-        val dao = db.quickSearchDao()
-        dao.delete(quickSearch)
-    }
-
-    @Synchronized
-    fun moveQuickSearch(fromPosition: Int, toPosition: Int) {
-        if (fromPosition == toPosition) {
-            return
-        }
-        val reverse = fromPosition > toPosition
-        val offset = if (reverse) toPosition else fromPosition
-        val limit = if (reverse) fromPosition - toPosition + 1 else toPosition - fromPosition + 1
-        val dao = db.quickSearchDao()
-        val list = dao.list(offset, limit)
-        val step = if (reverse) 1 else -1
-        val start = if (reverse) limit - 1 else 0
-        val end = if (reverse) 0 else limit - 1
-        val toTime = list[end].time
-        var i = end
-        while (if (reverse) i < start else i > 0) {
-            val aTime = list[i].time
-            val bTime = list[i + step].time
-            list[i].time = if (aTime == bTime) bTime + step else bTime
-            i += step
-        }
-        list[start].time = toTime
-        dao.update(list)
-    }
-
-    @get:Synchronized
-    val historyLazyList: PagingSource<Int, HistoryInfo>
-        get() = db.historyDao().listLazy()
-
-    @Synchronized
-    fun putHistoryInfo(galleryInfo: GalleryInfo) {
-        val dao = db.historyDao()
-        val info = galleryInfo as? HistoryInfo ?: HistoryInfo(galleryInfo)
-        info.time = System.currentTimeMillis()
-        if (null != dao.load(info.gid)) {
-            dao.update(info)
-        } else {
-            dao.insert(info)
-        }
-    }
-
-    @Synchronized
-    fun updateHistoryFavSlot(gid: Long, slot: Int) {
-        val dao = db.historyDao()
-        val info = dao.load(gid)
-        if (null != info) {
-            info.favoriteSlot = slot
-            dao.update(info)
-        }
-    }
-
-    @Synchronized
-    fun putHistoryInfo(historyInfoList: List<HistoryInfo>) {
-        val dao = db.historyDao()
-        for (info in historyInfoList) {
-            if (null == dao.load(info.gid)) {
-                dao.insert(info)
+        // One page per transaction. Keep existing metadata and timestamps on retries.
+        val dao = db.localFavoritesDao()
+        db.runInTransaction {
+            galleryInfoList.distinctBy { it.gid }.chunked(900).forEach { batch ->
+                val existing = dao.existingIds(batch.map { it.gid }).toHashSet()
+                for (row in batch) {
+                    if (row.gid in existing) continue
+                    dao.insert(row as? LocalFavoriteInfo ?: LocalFavoriteInfo(row).apply { time = System.currentTimeMillis() })
+                }
             }
         }
     }
 
     @Synchronized
-    fun deleteHistoryInfo(info: HistoryInfo?) {
-        val dao = db.historyDao()
-        dao.delete(info!!)
+    internal fun applyCloudFavorites(confirmed: Set<Long>, target: Int): Map<Long, Int> {
+        history.drain()
+        val slots = mutableMapOf<Long, Int>()
+        db.runInTransaction {
+            for (gid in confirmed) {
+                val slot = if (target >= 0) target else if (db.localFavoritesDao().contains(gid)) -1 else -2
+                slots[gid] = slot
+                db.historyDao().load(gid)?.let { previous ->
+                    previous.favoriteSlot = slot
+                    db.historyDao().update(previous)
+                }
+            }
+        }
+        return slots
     }
 
+    // Flush earlier reading events before the transaction. Failure rolls back the whole batch,
+    // including history badges. A local copy never supersedes an existing cloud favorite.
     @Synchronized
-    fun clearHistoryInfo() {
-        val dao = db.historyDao()
-        dao.deleteAll()
+    internal fun editLocalFavorites(rows: List<LocalFavoriteInfo>, add: Boolean, cloudSlot: Int? = null) {
+        history.drain()
+        db.runInTransaction {
+            for (row in rows) {
+                if (add) putLocalFavorites(row) else removeLocalFavorites(row.gid)
+                val previous = db.historyDao().load(row.gid) ?: continue
+                val slot = cloudSlot ?: previous.favoriteSlot.takeIf { it >= 0 } ?: if (add) -1 else -2
+                if (slot != previous.favoriteSlot) {
+                    previous.favoriteSlot = slot
+                    db.historyDao().update(previous)
+                }
+            }
+        }
+    }
+
+    fun historyLazyList(status: Int, term: String): PagingSource<Int, HistoryInfo> =
+        db.historyDao().listLazy(status, term)
+
+    internal val history = HistoryWrites(db.historyDao(), this)
+
+    fun updateHistoryFavSlot(gid: Long, slot: Int) {
+        history.favorite(gid, slot)
     }
 
     @get:Synchronized
@@ -325,11 +272,7 @@ object EhDB {
 
     @Synchronized
     fun addFilter(filter: Filter): Boolean {
-        val existFilter: Filter? = try {
-            db.filterDao().load(filter.text!!, filter.mode)
-        } catch (_: Exception) {
-            null
-        }
+        val existFilter = db.filterDao().load(filter.text!!, filter.mode)
         return if (existFilter == null) {
             filter.id = null
             filter.id = db.filterDao().insert(filter)
@@ -341,111 +284,145 @@ object EhDB {
 
     @Synchronized
     fun deleteFilter(filter: Filter) {
-        db.filterDao().delete(filter)
+        check(db.filterDao().delete(filter) == 1)
     }
 
     @Synchronized
     fun triggerFilter(filter: Filter) {
-        filter.enable = filter.enable?.not() == true
-        db.filterDao().update(filter)
+        val enabled = filter.enable != true
+        check(db.filterDao().setEnabled(requireNotNull(filter.id), enabled) == 1)
+        filter.enable = enabled
     }
+
+    fun exportDB(context: Context, uri: Uri): Boolean = runCatching {
+        awaitDownloadWrites()
+        history.drain()
+        DatabaseBackup(db).exportDB(context, uri)
+        true
+    }.getOrElse {
+        Log.e(TAG, "Export failed: ${it.javaClass.simpleName}")
+        false
+    }
+
+    fun importDB(context: Context, uri: Uri): String? = runCatching {
+        awaitDownloadWrites()
+        history.drain()
+        val imported = DatabaseBackup(db).importDB(context, uri)
+        DownloadManager.onImported(imported)
+        null
+    }.getOrElse {
+        Log.e(TAG, "Import failed: ${it.javaClass.simpleName}")
+        context.getString(R.string.settings_advanced_import_data_cant_read)
+    }
+}
+
+internal class DatabaseBackup(private val db: EhDatabase) {
+    class Imported(
+        val labels: List<DownloadLabel>,
+        val downloads: List<DownloadInfo>,
+        val directories: List<DownloadDirname>,
+    )
 
     private fun <T> copyDao(from: BasicDao<T>, to: BasicDao<T>) {
         val list = from.list()
         for (item in list) to.insert(item)
     }
 
-    @Synchronized
-    fun exportDB(context: Context, uri: Uri): Boolean {
-        val ehExportName = "eh.export.db"
-        runCatching {
-            // Delete old export db
-            context.deleteDatabase(ehExportName)
-            val newDb =
-                databaseBuilder(context, EhDatabase::class.java, ehExportName).build()
+    private inline fun <T> EhDatabase.useDatabase(block: (EhDatabase) -> T): T =
+        try { block(this) } finally { close() }
 
-            // Copy data to a export db
-            copyDao(db.downloadsDao(), newDb.downloadsDao())
-            copyDao(db.downloadLabelDao(), newDb.downloadLabelDao())
-            copyDao(db.downloadDirnameDao(), newDb.downloadDirnameDao())
-            copyDao(db.historyDao(), newDb.historyDao())
-            copyDao(db.quickSearchDao(), newDb.quickSearchDao())
-            copyDao(db.localFavoritesDao(), newDb.localFavoritesDao())
-            copyDao(db.filterDao(), newDb.filterDao())
-
-            // Close export db so we can copy it
-            newDb.close()
-
-            // Copy export db to data dir
-            val dbFile = context.getDatabasePath(ehExportName)
-            UniFile.fromFile(dbFile)!! sendTo UniFile.fromUri(context, uri)!!
-            return true
-        }.onFailure {
-            Log.e(TAG, "Error", it)
+    fun exportDB(context: Context, uri: Uri) {
+        val name = "export-${java.util.UUID.randomUUID()}.db"
+        try {
+            databaseBuilder(context, EhDatabase::class.java, name).build().useDatabase { out ->
+                db.runInTransaction {
+                    out.runInTransaction {
+                        copyDao(db.bookmarksBao(), out.bookmarksBao())
+                        copyDao(db.downloadsDao(), out.downloadsDao())
+                        copyDao(db.downloadLabelDao(), out.downloadLabelDao())
+                        copyDao(db.downloadDirnameDao(), out.downloadDirnameDao())
+                        copyDao(db.historyDao(), out.historyDao())
+                        copyDao(db.quickSearchDao(), out.quickSearchDao())
+                        copyDao(db.localFavoritesDao(), out.localFavoritesDao())
+                        copyDao(db.filterDao(), out.filterDao())
+                    }
+                }
+            }
+            publishDocument(context, uri, context.getDatabasePath(name))
+        } finally {
+            context.deleteDatabase(name)
+            // Room leaves this separate lock behind for every unique snapshot name.
+            java.io.File(context.cacheDir, "$name.lck").delete()
         }
-        return false
     }
 
-    /**
-     * @return error string, null for no error
-     */
-    @Synchronized
-    fun importDB(context: Context, uri: Uri): String? {
-        val tmpDBName = "tmp.db"
-        runCatching {
-            val oldDB = databaseBuilder(context, EhDatabase::class.java, tmpDBName)
-                .createFromInputStream { context.contentResolver.openInputStream(uri) }.build()
-            // Download label
-            val manager = DownloadManager
-            runCatching {
-                val downloadLabelList = oldDB.downloadLabelDao().list()
-                manager.addDownloadLabel(downloadLabelList)
+    fun importDB(context: Context, uri: Uri): Imported {
+        val name = "import-${java.util.UUID.randomUUID()}.db"
+        try {
+            // Android may delete and recreate a corrupt file on writable open. Check the private
+            // copy read-only first, so a bad backup cannot be reported as an empty success.
+            val file = context.getDatabasePath(name)
+            requireNotNull(context.contentResolver.openAssetFileDescriptor(uri, "r")).use { asset ->
+                val expected = asset.length
+                val copied = asset.createInputStream().use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                check(copied > 0 && (expected < 0 || copied == expected))
             }
-            // Downloads
-            runCatching {
-                val downloadInfoList = oldDB.downloadsDao().list()
-                manager.addDownload(downloadInfoList, false)
-            }
-            // Download dirname
-            runCatching {
-                oldDB.downloadDirnameDao().list().forEach {
-                    putDownloadDirname(it.gid, it.dirname)
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
+                check(sql.version > 0)
+                sql.rawQuery("PRAGMA quick_check", null).use {
+                    check(it.moveToFirst() && it.getString(0) == "ok")
                 }
             }
-            // History
-            runCatching {
-                val historyInfoList = oldDB.historyDao().list()
-                putHistoryInfo(historyInfoList)
-            }
-            // QuickSearch
-            runCatching {
-                val quickSearchList = oldDB.quickSearchDao().list()
-                val currentQuickSearchList = db.quickSearchDao().list()
-                val importList = quickSearchList.mapNotNull { newQS ->
-                    newQS.takeIf { currentQuickSearchList.find { it.name == newQS.name } == null }
+            return databaseBuilder(context, EhDatabase::class.java, name)
+                .addMigrations(historyProgressMigration)
+                .build().useDatabase { source ->
+                    // Force opening and schema validation before touching the destination.
+                    val labels = source.downloadLabelDao().list()
+                    synchronized(EhDB) {
+                        db.runInTransaction(java.util.concurrent.Callable { merge(source, labels) })
+                    }
                 }
-                importQuickSearch(importList)
-            }
-            // LocalFavorites
-            runCatching {
-                oldDB.localFavoritesDao().list().forEach {
-                    putLocalFavorites(it)
-                }
-            }
-            // Filter
-            runCatching {
-                val filterList = oldDB.filterDao().list()
-                val currentFilterList = db.filterDao().list()
-                filterList.forEach {
-                    if (it !in currentFilterList) addFilter(it)
-                }
-            }
-            oldDB.close()
-            context.deleteDatabase(tmpDBName)
-        }.onFailure {
-            Log.e(TAG, "Error", it)
-            return context.getString(R.string.settings_advanced_import_data_cant_read)
+        } finally {
+            context.deleteDatabase(name)
+            java.io.File(context.cacheDir, "$name.lck").delete()
         }
-        return null
+    }
+
+    private fun merge(source: EhDatabase, labels: List<DownloadLabel>): Imported {
+        val existing = db.downloadLabelDao().list().mapTo(hashSetOf()) { it.label }
+        val newLabels = labels.filter { existing.add(it.label) }.onEach {
+            it.id = null
+            it.id = db.downloadLabelDao().insert(it)
+        }
+        val downloads = source.downloadsDao().list().filter { db.downloadsDao().load(it.gid) == null }.onEach {
+            if (it.state == DownloadInfo.STATE_WAIT || it.state == DownloadInfo.STATE_DOWNLOAD) {
+                it.state = DownloadInfo.STATE_NONE
+            }
+            db.downloadsDao().insert(it)
+        }
+        val dirs = source.downloadDirnameDao().list().filter { db.downloadDirnameDao().load(it.gid) == null }
+        dirs.forEach { db.downloadDirnameDao().insert(it) }
+        source.historyDao().list().forEach {
+            if (db.historyDao().load(it.gid) == null) db.historyDao().insert(it)
+        }
+        // Backup-local row IDs may already belong to unrelated searches in this database.
+        val names = db.quickSearchDao().list().mapTo(hashSetOf()) { it.name }
+        source.quickSearchDao().list().forEach {
+            if (names.add(it.name)) db.quickSearchDao().insert(it.copy(id = null))
+        }
+        source.localFavoritesDao().list().forEach {
+            if (!db.localFavoritesDao().contains(it.gid)) db.localFavoritesDao().insert(it)
+        }
+        val bookmarks = db.bookmarksBao().list().mapTo(hashSetOf()) { it.gid }
+        source.bookmarksBao().list().forEach {
+            if (bookmarks.add(it.gid)) db.bookmarksBao().insert(it)
+        }
+        val filters = db.filterDao().list().mapTo(hashSetOf()) { it.mode to it.text }
+        source.filterDao().list().forEach {
+            if (filters.add(it.mode to it.text)) db.filterDao().insert(it.copy(id = null))
+        }
+        return Imported(newLabels, downloads, dirs)
     }
 }

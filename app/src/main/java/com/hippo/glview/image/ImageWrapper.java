@@ -95,6 +95,10 @@ public class ImageWrapper {
         }
     }
 
+    public long getCacheBytes() {
+        return mImage.getCacheBytes();
+    }
+
     public boolean isImageRecycled() {
         return mImage.isRecycled();
     }

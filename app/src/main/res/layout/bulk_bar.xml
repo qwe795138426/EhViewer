@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.hippo.ehviewer.widget.BulkBar xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/bulk_bar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/contentColorPrimary"
+    android:elevation="4dp"
+    android:visibility="gone"
+    app:fitsSystemWindowsInsets="bottom">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/bulk_cancel"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?selectableItemBackgroundBorderless"
+                android:contentDescription="@string/bulk_clear"
+                android:tint="@color/gallery_title"
+                android:src="@drawable/v_close_dark_x24" />
+
+            <TextView
+                android:id="@+id/bulk_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/gallery_title"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/bulk_all"
+                style="@style/ToolRow"
+                android:layout_width="wrap_content"
+                android:minWidth="48dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/browse_select_all"
+                android:textColor="@color/action_ink" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/surface_edge" />
+
+        <com.hippo.ehviewer.widget.BulkActions
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/bulk_start"
+                style="@style/BulkAction"
+                android:text="@string/bulk_start" />
+
+            <TextView
+                android:id="@+id/bulk_pause"
+                style="@style/BulkAction"
+                android:text="@string/bulk_pause" />
+
+            <TextView
+                android:id="@+id/bulk_pin"
+                style="@style/BulkAction"
+                android:text="@string/bulk_pin" />
+
+            <TextView
+                android:id="@+id/bulk_download"
+                style="@style/BulkAction"
+                android:text="@string/download" />
+
+            <TextView
+                android:id="@+id/bulk_move"
+                style="@style/BulkAction"
+                android:text="@string/download_move_dialog_title" />
+
+            <TextView
+                android:id="@+id/bulk_remove"
+                style="@style/BulkAction"
+                android:text="@string/bulk_remove"
+                android:textColor="@color/bulk_destructive" />
+        </com.hippo.ehviewer.widget.BulkActions>
+    </LinearLayout>
+</com.hippo.ehviewer.widget.BulkBar>

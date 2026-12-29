@@ -115,6 +115,8 @@
     <string name="add_to_favorite_success">お気に入りに追加しました</string>
     <string name="add_to_favorite_failure">お気に入りの追加に失敗しました</string>
     <string name="remove_from_favorite_success">お気に入りから削除しました</string>
+    <string name="cloud_removed_local_kept">クラウドのお気に入りから削除しました。ローカルには残っています。</string>
+    <string name="cloud_remove_unconfirmed">クラウドからの削除を確認できません。状態を確認してから再試行してください。</string>
     <string name="remove_from_favorite_failure">お気に入りからの削除に失敗しました</string>
     <!-- Gallery List Fab Action -->
     <string name="go_to">ページに移動</string>
@@ -201,6 +203,7 @@
     <string name="action_image_cache_cleared">画像キャッシュを消去しました</string>
     <string name="open_in_other_app">他のアプリで開く</string>
     <string name="filter_the_uploader">アップローダーの「%s」をブロックしますか？</string>
+    <string name="filter_save_failed">ブロック項目の読み込みまたは保存に失敗しました。もう一度お試しください。</string>
     <string name="filter_added">ブロックを追加しました</string>
     <string name="copy_trans">翻訳をコピー</string>
     <string name="show_definition">ヘルプを表示</string>
@@ -268,6 +271,7 @@
     <!-- Gallery Comments -->
     <string name="gallery_comments">ギャラリーのコメント</string>
     <string name="no_one_comments_gallery">コメントはありません。</string>
+    <string name="comment_unconfirmed">送信結果を確認できません。下書きを保持しました。再送前にコメントを確認してください。</string>
     <string name="comment_successfully">コメントを送信しました</string>
     <string name="comment_failed">コメントに失敗しました</string>
     <string name="comment_user_uploader">%s (アップローダー)</string>
@@ -326,7 +330,7 @@
     <string name="download_state_finish">ダウンロード完了</string>
     <!-- Download Action Bar -->
     <string name="download_filter">フィルター</string>
-    <string name="download_filter_title">フィルターのタイトル</string>
+    <string name="download_filter_state">ダウンロード状態</string>
     <string name="download_start_all">すべて開始</string>
     <string name="download_stop_all">すべて停止</string>
     <string name="download_start_all_reversed">すべて開始 (逆順)</string>

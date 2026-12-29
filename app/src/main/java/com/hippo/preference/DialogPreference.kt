@@ -31,6 +31,7 @@ import android.view.WindowManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.content.ContextCompat
 import androidx.core.content.withStyledAttributes
 import androidx.preference.Preference
@@ -213,7 +214,7 @@ abstract class DialogPreference(
         val context = context
 
         mWhichButtonClicked = DialogInterface.BUTTON_NEGATIVE
-        mBuilder = AlertDialog.Builder(context)
+        mBuilder = MaterialAlertDialogBuilder(context)
             .setTitle(mDialogTitle)
             .setIcon(mDialogIcon)
             .setPositiveButton(mPositiveButtonText, this)

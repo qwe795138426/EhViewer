@@ -20,14 +20,13 @@
     style="@style/CardView.Normal"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="2dp"
-    android:background="?selectableItemBackground"
+    android:layout_margin="@dimen/book_gutter"
     android:checkable="true"
     android:clickable="true"
     android:focusable="true">
 
     <RelativeLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
         <com.hippo.ehviewer.widget.TileThumb
@@ -36,50 +35,65 @@
             android:layout_height="wrap_content"
             android:foreground="@drawable/tile_background"
             android:scaleType="centerCrop"
-            app:retryType="none" />
+            app:retryType="click" />
+
+        <include layout="@layout/reading_mark" />
 
         <TextView
             android:id="@+id/title"
             style="@style/CardTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@id/thumb"
-            android:layout_margin="4dp" />
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/uploader"
+            style="@style/GalleryMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/title"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="3dp" />
+
+        <TextView
+            android:id="@+id/category"
+            style="@style/GalleryCategory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/uploader"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="3dp" />
 
         <com.hippo.ehviewer.widget.SimpleRatingView
             android:id="@+id/rating"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_below="@id/title"
-            android:layout_alignParentLeft="true"
-            android:layout_marginLeft="4dp"
-            android:layout_marginBottom="4dp" />
+            android:layout_below="@id/category"
+            android:layout_alignParentStart="true"
+            android:layout_toStartOf="@+id/pages"
+            android:layout_alignWithParentIfMissing="true"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="6dp" />
 
-        <TextView
+        <com.hippo.ehviewer.ui.scene.GalleryPageCount
             android:id="@+id/pages"
-            style="@style/CardMessage"
+            style="@style/GalleryMeta"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentRight="true"
-            android:layout_alignBottom="@id/rating"
-            android:layout_marginRight="4dp" />
+            android:layout_alignParentEnd="true"
+            android:layout_below="@id/category"
+            android:fontFamily="sans-serif-medium"
+            android:layout_marginEnd="8dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="6dp" />
 
     </RelativeLayout>
-
-    <TextView
-        android:id="@+id/category"
-        android:layout_width="32dp"
-        android:layout_height="24dp"
-        android:layout_gravity="top|right" />
-
-    <TextView xmlns:tools="http://schemas.android.com/tools"
-        android:id="@+id/simple_language"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|right"
-        android:layout_marginRight="2dp"
-        android:textColor="@android:color/white"
-        android:textStyle="bold"
-        tools:ignore="SpUsage" />
 
 </com.google.android.material.card.MaterialCardView>

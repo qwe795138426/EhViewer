@@ -18,7 +18,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
+    android:background="?android:attr/colorBackground"
     app:fitsSystemWindowsInsets="top|bottom">
 
     <ScrollView
@@ -27,115 +27,84 @@
         android:layout_height="match_parent"
         android:fillViewport="true">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.hippo.widget.MaxSizeContainer
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/keyline_margin">
+            android:layout_gravity="center_horizontal"
+            app:maxWidth="@dimen/sign_in_panel_width">
 
-            <ImageView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:padding="@dimen/keyline_margin"
-                app:srcCompat="@drawable/v_cookie_brown_x48" />
+            <LinearLayout style="@style/SignInContent">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="32dp"
-                android:paddingTop="24dp"
-                android:text="@string/cookie_explain"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="@dimen/text_little_small" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/ipb_member_id_layout"
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/keyline_margin"
-                android:hint="ipb_member_id"
-                android:minWidth="@dimen/single_max_width">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    style="@style/FixedLineHeightEditText"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionNext"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:singleLine="true" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-            </com.google.android.material.textfield.TextInputLayout>
+                    <ImageView
+                        style="@style/SignInMark"
+                        android:src="@drawable/v_cookie_brown_x48" />
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/ipb_pass_hash_layout"
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:hint="ipb_pass_hash"
-                android:minWidth="@dimen/single_max_width">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    style="@style/FixedLineHeightEditText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:imeOptions="actionDone"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:singleLine="true" />
-
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <Space
-                android:layout_width="wrap_content"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <LinearLayout
-                android:id="@+id/buttonPanel"
-                style="?attr/buttonBarStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:gravity="bottom"
-                android:orientation="vertical"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="4dp">
-
-                <Button
-                    android:id="@+id/ok"
-                    style="@style/Widget.MaterialComponents.Button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@android:string/ok" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:gravity="center_horizontal"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="4dp">
+                    <TextView
+                        style="@style/SignInTitle"
+                        android:text="@string/sign_in_via_cookies" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/from_clipboard"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="?selectableItemBackground"
-                    android:paddingHorizontal="8dp"
-                    android:text="@string/from_clipboard"
-                    android:textColor="?attr/textColorThemeAccent" />
+                    style="@style/SignInNotice"
+                    android:text="@string/cookie_explain" />
 
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/ipb_member_id_layout"
+                    style="@style/SignInField"
+                    android:layout_marginTop="16dp"
+                    android:hint="ipb_member_id"
+                    android:saveEnabled="false"
+                    android:importantForAutofill="noExcludeDescendants"
+                    app:endIconMode="password_toggle">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        style="@style/SignInInput"
+                        android:imeOptions="actionNext|flagNoPersonalizedLearning"
+                        android:saveEnabled="false"
+                        android:inputType="textPassword|textNoSuggestions" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/ipb_pass_hash_layout"
+                    style="@style/SignInField"
+                    android:hint="ipb_pass_hash"
+                    android:saveEnabled="false"
+                    android:importantForAutofill="noExcludeDescendants"
+                    app:endIconMode="password_toggle">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        style="@style/SignInInput"
+                        android:imeOptions="actionDone|flagNoPersonalizedLearning"
+                        android:saveEnabled="false"
+                        android:inputType="textPassword|textNoSuggestions" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <FrameLayout
+                    android:id="@+id/buttonPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/ok"
+                        style="@style/SignInAction.Primary"
+                        android:text="@string/sign_in" />
+                </FrameLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/from_clipboard"
+                    style="@style/SignInAction"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/sign_in_from_clipboard"
+                    app:backgroundTint="@color/action_tone" />
             </LinearLayout>
-        </LinearLayout>
+        </com.hippo.widget.MaxSizeContainer>
     </ScrollView>
 
     <FrameLayout
@@ -149,7 +118,9 @@
             style="@style/ProgressView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center" />
+            android:layout_gravity="center"
+            android:background="@drawable/detail_surface"
+            app:indicatorInset="12dp" />
 
     </FrameLayout>
 

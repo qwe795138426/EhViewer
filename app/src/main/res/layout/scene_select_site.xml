@@ -14,98 +14,78 @@
   ~ limitations under the License.
   -->
 
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingHorizontal="@dimen/keyline_margin"
-    android:paddingTop="@dimen/keyline_margin"
+    android:background="?android:attr/colorBackground"
     app:fitsSystemWindowsInsets="top|bottom">
 
     <ScrollView
-        android:layout_width="wrap_content"
-        android:layout_height="0dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:fillViewport="true"
-        android:paddingVertical="@dimen/keyline_margin">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/select_scene"
-                android:textAppearance="@style/TextAppearance.AppCompat.Title" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/button_group"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="@dimen/keyline_margin"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/site_e"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="8dp"
-                    android:text="@string/site_e" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/site_ex"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="8dp"
-                    android:text="@string/site_ex" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/select_scene_explain" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-        </LinearLayout>
-    </ScrollView>
-
-    <LinearLayout
-        android:id="@+id/buttonPanel"
-        style="?attr/buttonBarStyle"
+        android:id="@+id/site_form"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clipToPadding="false"
-        android:gravity="bottom"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="20dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
-        <Button
-            android:id="@+id/ok"
-            style="@style/Widget.MaterialComponents.Button"
-            android:layout_width="0dp"
+        <com.hippo.widget.MaxSizeContainer
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@android:string/ok" />
+            android:layout_gravity="center_horizontal"
+            app:maxWidth="@dimen/sign_in_panel_width">
 
-    </LinearLayout>
-</LinearLayout>
+            <LinearLayout style="@style/SignInContent">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        style="@style/SignInMark"
+                        android:src="@drawable/sign_in_globe" />
+
+                    <TextView
+                        style="@style/SignInTitle"
+                        android:text="@string/select_scene" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/SignInNotice"
+                    android:text="@string/select_scene_explain" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/button_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/site_e"
+                        style="@style/SignInAction.Alternative.Site"
+                        android:text="@string/site_e" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/site_ex"
+                        style="@style/SignInAction.Alternative.Site"
+                        android:text="@string/site_ex" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <FrameLayout
+                    android:id="@+id/buttonPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/ok"
+                        style="@style/SignInAction.Primary"
+                        android:text="@android:string/ok" />
+                </FrameLayout>
+            </LinearLayout>
+        </com.hippo.widget.MaxSizeContainer>
+    </ScrollView>
+</FrameLayout>

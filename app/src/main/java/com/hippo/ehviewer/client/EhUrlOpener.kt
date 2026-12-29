@@ -16,8 +16,6 @@
 package com.hippo.ehviewer.client
 
 import android.os.Bundle
-import android.text.TextUtils
-import android.util.Log
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.parser.GalleryListUrlParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
@@ -27,11 +25,8 @@ import com.hippo.ehviewer.ui.scene.ProgressScene
 import com.hippo.scene.Announcer
 
 object EhUrlOpener {
-    private val TAG = EhUrlOpener::class.java.simpleName
     fun parseUrl(url: String): Announcer? {
-        if (TextUtils.isEmpty(url)) {
-            return null
-        }
+        val site = GalleryListUrlParser.siteUrl(url) ?: return null
         val listUrlBuilder = GalleryListUrlParser.parse(url)
         if (listUrlBuilder != null) {
             val args = Bundle()
@@ -39,7 +34,9 @@ object EhUrlOpener {
             args.putParcelable(GalleryListScene.KEY_LIST_URL_BUILDER, listUrlBuilder)
             return Announcer(GalleryListScene::class.java).setArgs(args)
         }
-        val result1 = GalleryDetailUrlParser.parse(url)
+        // Match only the validated path, never a second URL embedded in the query.
+        val pathUrl = "https://${site.host.lowercase()}${site.rawPath}"
+        val result1 = GalleryDetailUrlParser.parse(pathUrl)
         if (result1 != null) {
             val args = Bundle()
             args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
@@ -47,7 +44,7 @@ object EhUrlOpener {
             args.putString(GalleryDetailScene.KEY_TOKEN, result1.token)
             return Announcer(GalleryDetailScene::class.java).setArgs(args)
         }
-        val result2 = GalleryPageUrlParser.parse(url)
+        val result2 = GalleryPageUrlParser.parse(pathUrl)
         if (result2 != null) {
             val args = Bundle()
             args.putString(ProgressScene.KEY_ACTION, ProgressScene.ACTION_GALLERY_TOKEN)
@@ -56,7 +53,6 @@ object EhUrlOpener {
             args.putInt(ProgressScene.KEY_PAGE, result2.page)
             return Announcer(ProgressScene::class.java).setArgs(args)
         }
-        Log.i(TAG, "Can't parse url: $url")
         return null
     }
 }

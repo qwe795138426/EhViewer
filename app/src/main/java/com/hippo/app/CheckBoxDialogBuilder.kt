@@ -19,7 +19,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
 import android.widget.CheckBox
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hippo.ehviewer.R
 
 @SuppressLint("InflateParams")
@@ -28,7 +28,7 @@ class CheckBoxDialogBuilder(
     message: String?,
     checkText: String?,
     checked: Boolean,
-) : AlertDialog.Builder(
+) : MaterialAlertDialogBuilder(
     context,
 ) {
     private val mCheckBox: CheckBox
@@ -42,6 +42,5 @@ class CheckBoxDialogBuilder(
         mCheckBox = view.findViewById(R.id.checkbox)
         mCheckBox.text = checkText
         mCheckBox.isChecked = checked
-        view.setOnClickListener { mCheckBox.toggle() }
     }
 }

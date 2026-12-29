@@ -110,7 +110,7 @@ class DownloadService :
         } else if (ACTION_START_RANGE == action) {
             val gidList = intent!!.getParcelableExtraCompat<LongList>(KEY_GID_LIST)
             if (gidList != null && mDownloadManager != null) {
-                mDownloadManager!!.startRangeDownload(gidList)
+                mDownloadManager!!.startRangeDownload(gidList, intent.getBooleanExtra(KEY_SKIP_FINISHED, false))
             }
         } else if (ACTION_START_ALL == action) {
             if (mDownloadManager != null) {
@@ -533,6 +533,7 @@ class DownloadService :
         const val KEY_LABEL = "label"
         const val KEY_GID = "gid"
         const val KEY_GID_LIST = "gid_list"
+        const val KEY_SKIP_FINISHED = "skip_finished"
         private const val ID_DOWNLOADING = 1
         private const val ID_DOWNLOADED = 2
         private const val ID_509 = 3

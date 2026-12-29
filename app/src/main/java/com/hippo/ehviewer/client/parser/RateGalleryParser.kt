@@ -24,6 +24,7 @@ object RateGalleryParser {
         val jsonObject = JSONObject(body)
         val rating = jsonObject.getDouble("rating_avg").toFloat()
         val ratingCount = jsonObject.getInt("rating_cnt")
+        if (rating !in 0f..5f || ratingCount < 0) throw JSONException("Invalid rating")
         Result(rating, ratingCount)
     } catch (e: JSONException) {
         throw ParseException("Can't parse rate gallery", e)

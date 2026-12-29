@@ -30,7 +30,15 @@
         android:layout_width="228dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:drawablePadding="8dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/gallery_title"
+        android:focusable="true"
+        android:minHeight="48dp"
+        android:background="?selectableItemBackground"
+        android:paddingHorizontal="20dp"
+        android:textSize="16sp"
+        android:lineSpacingExtra="4dp"
+        android:drawablePadding="12dp"
         android:gravity="center_horizontal" />
 
     <FrameLayout

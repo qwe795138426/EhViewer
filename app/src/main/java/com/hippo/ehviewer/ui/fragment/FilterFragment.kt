@@ -29,9 +29,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
-import android.widget.Spinner
+import com.hippo.ehviewer.widget.ReaderOption
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.content.ContextCompat
 import androidx.core.view.MenuProvider
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -46,6 +48,7 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhFilter
 import com.hippo.ehviewer.dao.Filter
+import com.hippo.ehviewer.ui.LocalActions
 import com.hippo.view.ViewTransition
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ViewUtils
@@ -54,7 +57,7 @@ import rikka.core.res.resolveColor
 class FilterFragment : BaseFragment() {
     private var mViewTransition: ViewTransition? = null
     private var mAdapter: FilterAdapter = FilterAdapter()
-    private var mFilterList: FilterList = FilterList()
+    private var mFilterList = emptyList<Filter>()
     private val mMenuProvider: MenuProvider = FilterMenuProvider()
 
     inner class FilterMenuProvider : MenuProvider {
@@ -107,7 +110,7 @@ class FilterFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        updateView(false)
+        editRules()
         requireActivity().addMenuProvider(mMenuProvider)
     }
 
@@ -115,7 +118,7 @@ class FilterFragment : BaseFragment() {
         if (null == mViewTransition) {
             return
         }
-        if (0 == mFilterList.size()) {
+        if (0 == mFilterList.size) {
             mViewTransition!!.showView(1, animation)
         } else {
             mViewTransition!!.showView(0, animation)
@@ -123,13 +126,14 @@ class FilterFragment : BaseFragment() {
     }
 
     override fun onDestroyView() {
+        view?.findViewById<RecyclerView>(R.id.recycler_view)?.adapter = null
         super.onDestroyView()
         mViewTransition = null
         requireActivity().removeMenuProvider(mMenuProvider)
     }
 
     private fun showTipDialog() {
-        AlertDialog.Builder(requireActivity())
+        MaterialAlertDialogBuilder(requireActivity())
             .setTitle(R.string.filter)
             .setMessage(R.string.filter_tip)
             .setPositiveButton(android.R.string.ok, null)
@@ -137,7 +141,7 @@ class FilterFragment : BaseFragment() {
     }
 
     private fun showAddFilterDialog() {
-        val dialog = AlertDialog.Builder(requireActivity())
+        val dialog = MaterialAlertDialogBuilder(requireActivity())
             .setTitle(R.string.add_filter)
             .setView(R.layout.dialog_add_filter)
             .setPositiveButton(R.string.add, null)
@@ -146,18 +150,15 @@ class FilterFragment : BaseFragment() {
         AddFilterDialogHelper(dialog)
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     private fun showDeleteFilterDialog(filter: Filter) {
         val message = getString(R.string.delete_filter, filter.text)
-        AlertDialog.Builder(requireActivity())
+        MaterialAlertDialogBuilder(requireActivity())
             .setMessage(message)
             .setPositiveButton(R.string.delete) { _: DialogInterface?, which: Int ->
                 if (DialogInterface.BUTTON_POSITIVE != which) {
                     return@setPositiveButton
                 }
-                mFilterList.delete(filter)
-                mAdapter.notifyDataSetChanged()
-                updateView(true)
+                editRules({ EhFilter.deleteFilter(filter); true })
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -173,7 +174,9 @@ class FilterFragment : BaseFragment() {
 
     private inner class AddFilterDialogHelper(dialog: AlertDialog) : View.OnClickListener {
         private var mDialog: AlertDialog = dialog
-        private var mSpinner: Spinner = ViewUtils.`$$`(dialog, R.id.spinner) as Spinner
+        private val modeChoice = dialog.findViewById<ReaderOption>(R.id.spinner)!!.apply {
+            bind(R.array.filter_entries, 0)
+        }
         private var mInputLayout: TextInputLayout = ViewUtils.`$$`(dialog, R.id.text_input_layout) as TextInputLayout
         private var mEditText: EditText = mInputLayout.editText!!
 
@@ -182,7 +185,6 @@ class FilterFragment : BaseFragment() {
             button?.setOnClickListener(this)
         }
 
-        @SuppressLint("NotifyDataSetChanged")
         override fun onClick(v: View) {
             val text = mEditText.text.toString().trim { it <= ' ' }
             if (TextUtils.isEmpty(text)) {
@@ -191,19 +193,24 @@ class FilterFragment : BaseFragment() {
             } else {
                 mInputLayout.error = null
             }
-            val mode = mSpinner.selectedItemPosition
+            val mode = modeChoice.selection
             val filter = Filter()
             filter.mode = mode
             filter.text = text
-            if (!mFilterList.add(filter)) {
-                mInputLayout.error = getString(R.string.label_text_exist)
-                return
-            } else {
-                mInputLayout.error = null
+            v.isEnabled = false
+            mEditText.isEnabled = false
+            modeChoice.isEnabled = false
+            editRules({ EhFilter.addFilter(filter) }) { result ->
+                if (!mDialog.isShowing) return@editRules
+                if (result.getOrNull() == true) {
+                    mDialog.dismiss()
+                } else {
+                    v.isEnabled = true
+                    mEditText.isEnabled = true
+                    modeChoice.isEnabled = true
+                    mInputLayout.error = getString(if (result.isFailure) R.string.filter_save_failed else R.string.label_text_exist)
+                }
             }
-            mAdapter.notifyDataSetChanged()
-            updateView(true)
-            mDialog.dismiss()
         }
     }
 
@@ -231,16 +238,13 @@ class FilterFragment : BaseFragment() {
                 holder.checkbox?.text = if (Settings.showTagTranslations) EhFilter.applyTranslation(filter) else filter.text
                 holder.checkbox?.isChecked = filter.enable!!
                 holder.itemView.setOnClickListener {
-                    mFilterList.trigger(filter)
-
-                    // for updating delete line on filter text
-                    mAdapter.notifyItemChanged(position)
+                    editRules({ EhFilter.triggerFilter(filter); true })
                 }
                 holder.delete?.setOnClickListener { showDeleteFilterDialog(filter) }
             }
         }
 
-        override fun getItemCount(): Int = mFilterList.size()
+        override fun getItemCount(): Int = mFilterList.size
 
         override fun getItemId(position: Int): Long = run {
             val filter = mFilterList[position]
@@ -252,163 +256,29 @@ class FilterFragment : BaseFragment() {
         }
     }
 
-    private inner class FilterList {
-        private val mEhFilter: EhFilter = EhFilter
-        private val mTitleFilterList: List<Filter> = mEhFilter.titleFilterList
-        private val mUploaderFilterList: List<Filter> = mEhFilter.uploaderFilterList
-        private val mTagFilterList: List<Filter> = mEhFilter.tagFilterList
-        private val mTagNamespaceFilterList: List<Filter> = mEhFilter.tagNamespaceFilterList
-        private val mCommenterFilterList: List<Filter> = mEhFilter.commenterFilterList
-        private val mCommentFilterList: List<Filter> = mEhFilter.commentFilterList
-        private var mTitleHeader: Filter? = null
-        private var mUploaderHeader: Filter? = null
-        private var mTagHeader: Filter? = null
-        private var mTagNamespaceHeader: Filter? = null
-        private var mCommenterHeader: Filter? = null
-        private var mCommentHeader: Filter? = null
-        fun size(): Int {
-            var count = 0
-            var size = mTitleFilterList.size
-            count += if (0 == size) 0 else size + 1
-            size = mUploaderFilterList.size
-            count += if (0 == size) 0 else size + 1
-            size = mTagFilterList.size
-            count += if (0 == size) 0 else size + 1
-            size = mTagNamespaceFilterList.size
-            count += if (0 == size) 0 else size + 1
-            size = mCommenterFilterList.size
-            count += if (0 == size) 0 else size + 1
-            size = mCommentFilterList.size
-            count += if (0 == size) 0 else size + 1
-            return count
-        }
-
-        private val titleHeader: Filter
-            get() {
-                if (null == mTitleHeader) {
-                    mTitleHeader = Filter()
-                    mTitleHeader!!.mode = MODE_HEADER
-                    mTitleHeader!!.text = getString(R.string.filter_title)
+    @SuppressLint("NotifyDataSetChanged")
+    private fun editRules(change: () -> Boolean = { true }, complete: ((Result<Boolean>) -> Unit)? = null) {
+        val target = view
+        LocalActions.submit({ change() to EhFilter.snapshot() }) { result ->
+            if (target == null || view !== target) return@submit
+            result.onSuccess { (_, groups) ->
+                val headers = intArrayOf(R.string.filter_title, R.string.filter_uploader, R.string.filter_tag,
+                    R.string.filter_tag_namespace, R.string.filter_commenter, R.string.filter_comment)
+                mFilterList = buildList {
+                    groups.forEachIndexed { mode, rows ->
+                        if (rows.isNotEmpty()) {
+                            add(Filter(mode = MODE_HEADER, text = getString(headers[mode])))
+                            addAll(rows)
+                        }
+                    }
                 }
-                return mTitleHeader!!
+                mAdapter.notifyDataSetChanged()
+                updateView(true)
             }
-        private val uploaderHeader: Filter
-            get() {
-                if (null == mUploaderHeader) {
-                    mUploaderHeader = Filter()
-                    mUploaderHeader!!.mode = MODE_HEADER
-                    mUploaderHeader!!.text = getString(R.string.filter_uploader)
-                }
-                return mUploaderHeader!!
+            if (result.isFailure && complete == null) {
+                Toast.makeText(requireContext(), R.string.filter_save_failed, Toast.LENGTH_LONG).show()
             }
-        private val tagHeader: Filter
-            get() {
-                if (null == mTagHeader) {
-                    mTagHeader = Filter()
-                    mTagHeader!!.mode = MODE_HEADER
-                    mTagHeader!!.text = getString(R.string.filter_tag)
-                }
-                return mTagHeader!!
-            }
-        private val tagNamespaceHeader: Filter
-            get() {
-                if (null == mTagNamespaceHeader) {
-                    mTagNamespaceHeader = Filter()
-                    mTagNamespaceHeader!!.mode = MODE_HEADER
-                    mTagNamespaceHeader!!.text = getString(R.string.filter_tag_namespace)
-                }
-                return mTagNamespaceHeader!!
-            }
-        private val commenterHeader: Filter
-            get() {
-                if (null == mCommenterHeader) {
-                    mCommenterHeader = Filter()
-                    mCommenterHeader!!.mode = MODE_HEADER
-                    mCommenterHeader!!.text = getString(R.string.filter_commenter)
-                }
-                return mCommenterHeader!!
-            }
-        private val commentHeader: Filter
-            get() {
-                if (null == mCommentHeader) {
-                    mCommentHeader = Filter()
-                    mCommentHeader!!.mode = MODE_HEADER
-                    mCommentHeader!!.text = getString(R.string.filter_comment)
-                }
-                return mCommentHeader!!
-            }
-
-        operator fun get(index: Int): Filter {
-            var index1 = index
-            var size = mTitleFilterList.size
-            if (0 != size) {
-                index1 -= if (index1 == 0) {
-                    return titleHeader
-                } else if (index1 <= size) {
-                    return mTitleFilterList[index1 - 1]
-                } else {
-                    size + 1
-                }
-            }
-            size = mUploaderFilterList.size
-            if (0 != size) {
-                index1 -= if (index1 == 0) {
-                    return uploaderHeader
-                } else if (index1 <= size) {
-                    return mUploaderFilterList[index1 - 1]
-                } else {
-                    size + 1
-                }
-            }
-            size = mTagFilterList.size
-            if (0 != size) {
-                index1 -= if (index1 == 0) {
-                    return tagHeader
-                } else if (index1 <= size) {
-                    return mTagFilterList[index1 - 1]
-                } else {
-                    size + 1
-                }
-            }
-            size = mTagNamespaceFilterList.size
-            if (0 != size) {
-                index1 -= if (index1 == 0) {
-                    return tagNamespaceHeader
-                } else if (index1 <= size) {
-                    return mTagNamespaceFilterList[index1 - 1]
-                } else {
-                    size + 1
-                }
-            }
-            size = mCommenterFilterList.size
-            if (0 != size) {
-                index1 -= if (index1 == 0) {
-                    return commenterHeader
-                } else if (index1 <= size) {
-                    return mCommenterFilterList[index1 - 1]
-                } else {
-                    size + 1
-                }
-            }
-            size = mCommentFilterList.size
-            if (0 != size) {
-                if (index1 == 0) {
-                    return commentHeader
-                } else if (index1 <= size) {
-                    return mCommentFilterList[index1 - 1]
-                }
-            }
-            throw IndexOutOfBoundsException()
-        }
-
-        fun add(filter: Filter): Boolean = mEhFilter.addFilter(filter)
-
-        fun delete(filter: Filter) {
-            mEhFilter.deleteFilter(filter)
-        }
-
-        fun trigger(filter: Filter) {
-            mEhFilter.triggerFilter(filter)
+            complete?.invoke(result.map { it.first })
         }
     }
 

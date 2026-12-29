@@ -29,24 +29,28 @@ import com.hippo.ehviewer.client.EhRequestBuilder
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils.isMPVAvailable
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.exception.QuotaExceededException
 import com.hippo.ehviewer.client.parser.GalleryDetailParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
 import com.hippo.image.Image
+import com.hippo.network.StatusCodeException
 import com.hippo.unifile.UniFile
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.launchIO
 import com.hippo.util.runSuspendCatching
+import java.io.EOFException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -56,7 +60,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeout
 import okhttp3.coroutines.executeAsync
 
 class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineScope {
@@ -198,7 +201,9 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 mDownloadedPages.lazySet(0)
                 mFinishedPages.lazySet(0)
             }
-            mWorkerScope.enterDownloadMode()
+            mWorkerScope.queue.enterDownloadMode()
+        } else if (!intoDownloadMode && downloadMode) {
+            mWorkerScope.queue.exitDownloadMode()
         }
         downloadMode = intoDownloadMode
     }
@@ -211,7 +216,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             mDownloadedPages.set(0)
             mFinishedPages.set(0)
         }
-        mWorkerScope.clearRAList()
+        mWorkerScope.queue.clearRAList()
     }
 
     private fun setMode(@Mode mode: Int) {
@@ -230,12 +235,17 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         check(!(mReadReference < 0 || mDownloadReference < 0)) { "Mode reference < 0" }
     }
 
+    @Volatile
+    private var resetDuringPrepare = false
+
     private val prepareJob = launchIO { doPrepare() }
 
     private suspend fun doPrepare() {
+        ProgressFiles.await(galleryInfo.gid)
         mSpiderDen.downloadDir = SpiderDen.getGalleryDownloadDir(galleryInfo.gid)?.takeIf { it.isDirectory }
         mSpiderInfo = readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet() ?: return
         mPageStateArray = IntArray(mSpiderInfo.pages)
+        if (resetDuringPrepare) putStartPage(0)
         prepareUpgrade()
         notifyGetPages(mSpiderInfo.pages)
     }
@@ -274,15 +284,8 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     }
 
     private fun stop() {
-        val queenScope = this
-        launchIO {
-            queenScope.cancel()
-            runCatching {
-                writeSpiderInfoToLocal()
-            }.onFailure {
-                Log.e(TAG, "Error", it)
-            }
-        }
+        cancel()
+        if (isReady) ProgressFiles.write(galleryInfo.gid, ::writeSpiderInfoToLocal)
     }
 
     val size
@@ -310,8 +313,13 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         mWorkerScope.cancelDecode(index)
     }
 
-    fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>) {
-        mWorkerScope.updateRAList(pages, pair)
+    fun readerStopped() {
+        val hasReader = synchronized(mSpiderListeners) { mSpiderListeners.any { it is ReaderListener } }
+        if (!hasReader && isReady) mWorkerScope.readerStopped()
+    }
+
+    fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>, parallel: Boolean) {
+        mWorkerScope.queue.updateRAList(pages, pair, parallel)
     }
 
     private fun request(index: Int, force: Boolean) {
@@ -354,8 +362,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             return null
         }
         val ext = mSpiderDen.getExtension(index)
-        val dst = dir.subFile(if (null != ext) "$filename.$ext" else filename) ?: return null
-        return if (!mSpiderDen.saveToUniFile(index, dst)) null else dst
+        return mSpiderDen.saveToDirectory(index, dir, if (ext != null) "$filename.$ext" else filename)
     }
 
     fun getExtension(index: Int): String? {
@@ -514,99 +521,37 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         fun onGetImageFailure(index: Int, error: String?)
     }
 
+    interface ReaderListener : OnSpiderListener
+
     private val mWorkerScope = object {
-        private val mFetcherJobMap = hashMapOf<Int, Job>()
-        private val mForegroundPages = hashSetOf<Int>()
-        private val mSemaphore = Semaphore(Settings.downloadThreadCount)
+        val queue: PageFetchQueue = PageFetchQueue(
+            this@SpiderQueen, Settings.downloadThreadCount.coerceAtLeast(1), Settings.smartPreload,
+            { size }, ::getPageState,
+            { index, failure -> updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(failure)) },
+            ::doInJob,
+        )
         private val pTokenLock = Mutex()
         private var showKey: String? = null
         private val showKeyLock = Mutex()
         private val mDownloadDelay = Settings.downloadDelay.milliseconds
-        private val downloadTimeout = Settings.downloadTimeout.seconds
         private var lastRequestTime = TimeSource.Monotonic.markNow()
 
-        @Volatile
-        private var isDownloadMode = false
-
         fun cancelDecode(index: Int) {
-            synchronized(mFetcherJobMap) { mForegroundPages.remove(index) }
+            queue.cancelRequest(index)
             decoder.cancel(index)
         }
 
-        @Synchronized
-        fun enterDownloadMode() {
-            if (isDownloadMode) return
-            updateRAList((0 until size).toList())
-            isDownloadMode = true
+        fun readerStopped() {
+            queue.readerStopped().forEach(decoder::cancel)
         }
 
-        fun updateRAList(list: List<Int>, cancelBounds: Pair<Int, Int> = 0 to Int.MAX_VALUE) {
-            if (isDownloadMode) return
-            synchronized(mFetcherJobMap) {
-                mFetcherJobMap.forEach { (i, job) ->
-                    if ((i < cancelBounds.first || i > cancelBounds.second) && i !in mForegroundPages) {
-                        job.cancel()
-                    }
-                }
-                list.forEach {
-                    if (mFetcherJobMap[it]?.isActive != true) {
-                        doLaunchDownloadJob(it, false)
-                    }
-                }
-            }
-        }
-
-        fun clearRAList() {
-            synchronized(mFetcherJobMap) {
-                mFetcherJobMap.forEach { (_, job) ->
-                    job.cancel(CancellationException(FORCE_RETRY))
-                }
-                mForegroundPages.clear()
-            }
-        }
-
-        private fun doLaunchDownloadJob(index: Int, force: Boolean) {
-            val state = mPageStateArray[index]
-            if (!force && state == STATE_FINISHED) return
-            val currentJob = mFetcherJobMap[index]
-            val skipHath = force && currentJob?.isActive == true
-            if (force) currentJob?.cancel(CancellationException(FORCE_RETRY))
-            if (currentJob?.isActive != true) {
-                val job = launch(start = CoroutineStart.LAZY) {
-                    currentJob?.join()
-                    runCatching {
-                        mSemaphore.withPermit {
-                            doInJob(index, force, skipHath)
-                        }
-                    }.onFailure {
-                        if (it is CancellationException) {
-                            if (mReadReference > 0) {
-                                Log.d(WORKER_DEBUG_TAG, "Download image $index cancelled")
-                            }
-                            throw it
-                        }
-                        currentCoroutineContext().ensureActive()
-                        updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(it))
-                    }
-                }
-                mFetcherJobMap[index] = job
-                job.start()
-            }
-        }
-
-        fun launch(index: Int, force: Boolean = false) {
-            check(index in 0 until size)
-            if (!isDownloadMode) {
-                synchronized(mFetcherJobMap) {
-                    mForegroundPages.add(index)
-                    doLaunchDownloadJob(index, force)
-                }
-            }
+        fun launch(index: Int, force: Boolean) {
+            queue.launch(index, force)
             if (force) decoder.cancel(index)
             decoder.launch(index)
         }
 
-        private suspend fun doInJob(index: Int, force: Boolean, skipHath: Boolean) {
+        private suspend fun doInJob(index: Int, force: Boolean, skipHath: Boolean, receiving: () -> Unit) {
             val previousPToken: String?
             val pToken: String
             pTokenLock.withLock {
@@ -710,38 +655,44 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                     }
                     checkNotNull(targetImageUrl)
 
-                    repeat(3) { times ->
+                    val attempts = if (retries == 0) 2 else 1
+                    for (times in 0 until attempts) {
                         runCatching {
                             Log.d(WORKER_DEBUG_TAG, "Start download image $index attempt #$times")
-                            val success = withTimeout(downloadTimeout) {
-                                mSpiderDen.makeHttpCallAndSaveImage(
-                                    index,
-                                    targetImageUrl,
-                                    referer,
-                                ) { contentLength: Long, receivedSize: Long, bytesRead: Int ->
-                                    notifyPageDownload(index, contentLength, receivedSize, bytesRead)
-                                }
+                            val success = mSpiderDen.makeHttpCallAndSaveImage(
+                                index,
+                                targetImageUrl,
+                                referer,
+                                onBody = receiving,
+                            ) { contentLength, receivedSize, bytesRead ->
+                                notifyPageDownload(index, contentLength, receivedSize, bytesRead)
                             }
 
-                            check(success)
+                            if (!success) throw EhException(R.string.error_write_failed)
                             Log.d(WORKER_DEBUG_TAG, "Download image $index succeed")
                             updatePageState(index, STATE_FINISHED)
                             return
-                        }.onFailure {
-                            mSpiderDen.remove(index)
-                            Log.d(WORKER_DEBUG_TAG, "Download image $index attempt #$times failed")
-                            error = when (it) {
-                                is TimeoutCancellationException -> ERROR_TIMEOUT
-                                is CancellationException -> throw it
-                                else -> ExceptionUtils.getReadableString(it)
+                        }.exceptionOrNull()?.let { failure ->
+                            currentCoroutineContext().ensureActive()
+                            ExceptionUtils.throwIfFatal(failure)
+                            // An expired URL needs a fresh page, not another identical request.
+                            if (failure is StatusCodeException && failure.responseCode in listOf(403, 404, 410) && retries == 0) {
+                                forceHtml = true
+                                return@repeat
+                            }
+                            if (times + 1 < attempts && shouldRetryTransfer(failure)) {
+                                delay(500L)
+                            } else {
+                                throw failure
                             }
                         }
                     }
                 }
             }.onFailure {
-                when (it) {
-                    is QuotaExceededException -> notifyGet509(index)
+                if (it is QuotaExceededException || it is StatusCodeException && it.responseCode in listOf(429, 509)) {
+                    queue.pausePreloads()
                 }
+                if (it is QuotaExceededException) notifyGet509(index)
                 error = ExceptionUtils.getReadableString(it)
             }
             updatePageState(index, STATE_FAILED, error)
@@ -768,30 +719,44 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 }
             }
 
-            private suspend fun doInJob(index: Int) {
-                while (true) {
-                    val fetcher = synchronized(mFetcherJobMap) { mFetcherJobMap[index] } ?: break
-                    fetcher.join()
-                    if (synchronized(mFetcherJobMap) { mFetcherJobMap[index] === fetcher }) break
+            private suspend fun doInJob(index: Int, recoverMissing: Boolean = true) {
+                queue.await(index)
+                currentCoroutineContext().ensureActive()
+                if (getPageState(index) == STATE_FAILED) return // The fetcher already reported the cause.
+                val image = mSemaphore.withPermit {
+                    val src = mSpiderDen.getImageSource(index) ?: return@withPermit null
+                    Image.decode(src) ?: run {
+                        currentCoroutineContext().ensureActive()
+                        notifyGetImageFailure(index, DECODE_ERROR)
+                        return
+                    }
                 }
-                val src = mSpiderDen.getImageSource(index) ?: return
-                val image = mSemaphore.withPermit { Image.decode(src) }
+                if (image == null) {
+                    // Disk eviction can outlive the FINISHED marker. Recheck storage once.
+                    if (!recoverMissing || !queue.recoverMissing(index) { updatePageState(index, STATE_NONE) }) {
+                        return notifyGetImageFailure(index, DECODE_ERROR)
+                    }
+                    return doInJob(index, false)
+                }
                 runCatching {
                     currentCoroutineContext().ensureActive()
                 }.onFailure {
-                    image?.recycle()
+                    image.recycle()
                     throw it
                 }
-                if (image == null) {
-                    notifyGetImageFailure(index, DECODE_ERROR)
-                } else {
-                    notifyGetImageSuccess(index, image)
-                }
+                notifyGetImageSuccess(index, image)
             }
         }
     }
 
     companion object {
+        internal fun shouldRetryTransfer(failure: Throwable): Boolean = when (failure) {
+            is SocketException, is SocketTimeoutException,
+            is EOFException, is ProtocolException, is UnknownHostException -> true
+            is StatusCodeException -> failure.responseCode in listOf(408, 500, 502, 503, 504)
+            else -> false
+        }
+
         private val TAG = SpiderQueen::class.java.simpleName
         const val MODE_READ = 0
         const val MODE_DOWNLOAD = 1
@@ -803,11 +768,40 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         const val GET_FULL_HASH = true
         private val sQueenMap = LongSparseArray<SpiderQueen>()
         private val PTOKEN_FAILED_MESSAGE = GetText.getString(R.string.error_get_ptoken_error)
-        private val ERROR_TIMEOUT = GetText.getString(R.string.error_timeout)
         private val DECODE_ERROR = GetText.getString(R.string.error_decoding_failed)
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
-        private const val FORCE_RETRY = "Force retry"
         private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
+
+        // Called from the detail page. Never fetch previews just to label the Read button.
+        suspend fun localStartPage(info: GalleryInfo): Int {
+            sQueenMap[info.gid]?.takeIf { it.isReady && it.galleryInfo.token == info.token }?.let { return it.startPage }
+            ProgressFiles.await(info.gid)
+            return kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val saved = SpiderDen.getGalleryDownloadDir(info.gid)?.findFile(SPIDER_INFO_FILENAME)
+                    ?.let(::readFromUniFile)?.takeIf { it.gid == info.gid && it.token == info.token }
+                    ?: readFromCache(info.gid)?.takeIf { it.token == info.token }
+                saved?.startPage?.takeIf { it in 0 until saved.pages } ?: 0
+            }
+        }
+
+        fun resetStartPage(gid: Long) {
+            sQueenMap[gid]?.let {
+                it.resetDuringPrepare = true
+                if (it.isReady) it.putStartPage(0)
+            }
+            ProgressFiles.write(gid) {
+                SpiderDen.getGalleryDownloadDir(gid)?.findFile(SPIDER_INFO_FILENAME)?.let { file ->
+                    readFromUniFile(file)?.takeIf { it.gid == gid }?.let {
+                        it.startPage = 0
+                        it.saveToUniFile(file)
+                    }
+                }
+                readFromCache(gid)?.takeIf { it.gid == gid }?.let {
+                    it.startPage = 0
+                    it.saveToCache()
+                }
+            }
+        }
 
         fun reset(gid: Long) {
             sQueenMap[gid]?.resetStates()

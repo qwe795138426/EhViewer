@@ -30,11 +30,41 @@
 
     <style name="TextAppearance.CardTitle">
         <item name="android:textSize">@dimen/text_little_small</item>
+    </style>
+
+    <style name="SectionHeading">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/action_ink</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="QuickFilterLabel" parent="SectionHeading">
+        <item name="android:layout_marginTop">12dp</item>
+    </style>
+
+    <style name="GalleryAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:background">?selectableItemBackground</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <style name="CardTitle">
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textAppearance">@style/TextAppearance.CardTitle</item>
+        <!-- A widget's textColor takes precedence over the one in textAppearance. -->
+        <item name="android:textColor">@color/gallery_title</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">2</item>
         <item name="android:lineSpacingExtra">0sp</item>
@@ -43,6 +73,18 @@
     <style name="TextAppearance.CardMessage">
         <item name="android:textSize">@dimen/text_small</item>
         <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+
+    <style name="GalleryMeta" parent="CardMessage">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/gallery_meta</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="GalleryCategory" parent="GalleryMeta">
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/gallery_category</item>
     </style>
 
     <style name="CardMessage">
@@ -57,6 +99,7 @@
         <item name="android:textAppearance">@style/TextAppearance.AppCompat.Subhead</item>
         <item name="android:textStyle">bold</item>
         <item name="android:gravity">center</item>
+        <item name="android:focusable">true</item>
         <item name="android:minHeight">@dimen/category_table_item_height</item>
         <item name="android:foreground">@drawable/check_text_view_foreground</item>
         <item name="android:theme">@style/Theme.MaterialComponents</item>
@@ -74,6 +117,23 @@
         <item name="android:gravity">center_vertical</item>
     </style>
 
+    <style name="ReaderHeading" parent="SectionHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:paddingVertical">6dp</item>
+    </style>
+
+    <style name="DetailSection">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/detail_surface</item>
+    </style>
+
+    <style name="PanelAction" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="cornerRadius">@dimen/surface_radius</item>
+    </style>
+
     <style name="ButtonInCard">
         <item name="android:textAppearance">@style/TextAppearance.AppCompat.Button</item>
         <item name="android:textStyle">bold</item>
@@ -81,13 +141,13 @@
         <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">88dp</item>
         <item name="android:padding">8dp</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/action_ink</item>
     </style>
 
     <style name="Slider">
         <item name="thickness">2dp</item>
         <item name="radius">6dp</item>
-        <item name="color">?attr/widgetColorThemeAccent</item>
+        <item name="color">@color/action_ink</item>
         <item name="textColor">@android:color/white</item>
         <item name="textSize">12sp</item>
         <item name="dark">false</item>
@@ -104,6 +164,22 @@
 
     <style name="CardView.Normal">
         <item name="cardBackgroundColor">?attr/contentColorPrimary</item>
+        <item name="rippleColor">@color/surface_ripple</item>
+        <item name="cardCornerRadius">@dimen/surface_radius</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/surface_edge</item>
+    </style>
+
+    <style name="CardView.Search" parent="CardView.Normal">
+        <item name="cardElevation">1dp</item>
+        <item name="cardCornerRadius">12dp</item>
+    </style>
+
+    <style name="TextAppearance.PageTitle" parent="TextAppearance.AppCompat.Title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@android:color/white</item>
     </style>
 
     <style name="CardView.Reactive" parent="CardView.Normal">
@@ -115,9 +191,7 @@
     </style>
 
     <style name="ShapeAppearanceOverlay.MaterialComponents.NavigationView" parent="">
-        <item name="cornerSizeTopLeft">0dp</item>
-        <item name="cornerSizeBottomLeft">0dp</item>
-        <item name="cornerSize">50%</item>
+        <item name="cornerSize">@dimen/surface_radius</item>
     </style>
 
 </resources>

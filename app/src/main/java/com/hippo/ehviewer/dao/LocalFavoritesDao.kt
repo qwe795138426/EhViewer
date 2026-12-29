@@ -24,17 +24,29 @@ import androidx.room.Query
 
 @Dao
 interface LocalFavoritesDao : BasicDao<LocalFavoriteInfo> {
+    @Query("SELECT COUNT(*) FROM LOCAL_FAVORITES")
+    fun count(): Int
+
     @Query("SELECT * FROM LOCAL_FAVORITES ORDER BY TIME DESC")
     override fun list(): List<LocalFavoriteInfo>
 
-    @Query("SELECT * FROM LOCAL_FAVORITES WHERE TITLE LIKE :title ORDER BY TIME DESC")
-    fun list(title: String): List<LocalFavoriteInfo>
+    @Query("""
+        SELECT * FROM LOCAL_FAVORITES
+        WHERE instr(lower(TITLE), lower(:term)) > 0
+           OR instr(lower(TITLE_JPN), lower(:term)) > 0
+           OR instr(lower(UPLOADER), lower(:term)) > 0
+        ORDER BY TIME DESC
+    """)
+    fun list(term: String): List<LocalFavoriteInfo>
 
     @Query("SELECT * FROM LOCAL_FAVORITES WHERE GID = :gid")
     fun load(gid: Long): LocalFavoriteInfo?
 
     @Query("SELECT EXISTS(SELECT * FROM LOCAL_FAVORITES WHERE GID = :gid)")
     fun contains(gid: Long): Boolean
+
+    @Query("SELECT GID FROM LOCAL_FAVORITES WHERE GID IN (:ids)")
+    fun existingIds(ids: List<Long>): List<Long>
 
     @Insert
     override fun insert(t: LocalFavoriteInfo): Long
@@ -44,4 +56,7 @@ interface LocalFavoritesDao : BasicDao<LocalFavoriteInfo> {
 
     @Query("DELETE FROM LOCAL_FAVORITES WHERE GID = :gid")
     fun deleteByKey(gid: Long)
+
+    @Query("DELETE FROM LOCAL_FAVORITES WHERE GID = :gid AND TIME = :time AND TOKEN = :token")
+    fun deleteIfUnchanged(gid: Long, time: Long, token: String): Int
 }

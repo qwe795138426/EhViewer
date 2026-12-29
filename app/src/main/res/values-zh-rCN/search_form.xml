@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_categories_hint">仅搜索已勾选的分类</string>
+    <string name="search_gallery_options">画廊条件</string>
+    <string name="search_page_min">最少</string>
+    <string name="search_page_max">最多</string>
+    <string name="search_page_hint">可只填一项，留空表示不限。</string>
+    <string name="search_page_invalid">请输入正整数。</string>
+    <string name="search_image_hint">选择一张图片，查找包含它的画廊。</string>
+    <string name="search_image_preview">已选图片</string>
+</resources>

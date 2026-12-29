@@ -152,6 +152,24 @@ open class EasyRecyclerView @JvmOverloads constructor(
             null
         }
 
+    /** Reconcile custom choices after replacing a filtered data set. Never select a replacement row. */
+    fun reconcileCheckedIds() {
+        val adapter = mAdapter ?: return
+        val previous = mCheckedIdStates ?: return
+        if (!isInCustomChoice || !adapter.hasStableIds()) return
+        val kept = LongSparseArray<Int>()
+        mCheckStates!!.clear()
+        for (position in 0 until adapter.itemCount) {
+            val id = adapter.getItemId(position)
+            if (previous[id] == null) continue
+            kept.put(id, position)
+            mCheckStates!!.put(position, true)
+        }
+        mCheckedIdStates = kept
+        checkedItemCount = kept.size()
+        if (checkedItemCount == 0) outOfCustomChoiceMode()
+    }
+
     fun intoCustomChoiceMode() {
         if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && !isInCustomChoice) {
             isInCustomChoice = true

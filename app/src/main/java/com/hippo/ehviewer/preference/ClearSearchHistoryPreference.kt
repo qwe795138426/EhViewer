@@ -19,7 +19,7 @@ package com.hippo.ehviewer.preference
 
 import android.content.Context
 import android.util.AttributeSet
-import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
+import com.hippo.ehviewer.widget.SearchHistory
 import com.hippo.ehviewer.GetText
 import com.hippo.ehviewer.R
 import com.hippo.util.launchUI
@@ -32,11 +32,12 @@ class ClearSearchHistoryPreference(
     override val jobTitle = JOB_TITLE_CLEAR_SEARCH_HISTORY
 
     override fun launchJob() {
+        val clearing = SearchHistory.clear()
         launch {
-            searchDatabase.clearQuery()
+            val cleared = clearing.await()
             launchUI {
                 mDialog.dismiss()
-                showTip(SEARCH_HISTORY_CLEARED)
+                showTip(if (cleared) SEARCH_HISTORY_CLEARED else context.getString(R.string.zh_clear_history_failed))
             }
         }
     }

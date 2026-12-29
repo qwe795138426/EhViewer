@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_remove_filter">移除筛选：%s</string>
+    <string name="quick_remove_rating">移除最低评分：%d 星</string>
+</resources>

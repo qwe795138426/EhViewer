@@ -24,9 +24,8 @@ import com.hippo.ehviewer.dao.QuickSearch
 import com.hippo.ehviewer.widget.AdvanceSearchTable
 import com.hippo.network.UrlBuilder
 import com.hippo.util.encodeUTF8
-import com.hippo.yorozuya.NumberUtils
 import com.hippo.yorozuya.StringUtils
-import java.io.UnsupportedEncodingException
+import kotlinx.datetime.LocalDate
 import java.net.URLDecoder
 import kotlinx.parcelize.Parcelize
 
@@ -46,6 +45,19 @@ data class ListUrlBuilder(
     var pageTo: Int = -1,
     var isShowExpunged: Boolean = false,
 ) : Parcelable {
+    val supportsFilters: Boolean
+        get() = mode == MODE_NORMAL || mode == MODE_SUBSCRIPTION
+
+    val hasFilters: Boolean
+        get() = supportsFilters && (category != EhUtils.NONE && category != EhUtils.ALL_CATEGORY ||
+            advanceSearch > 0 || minRating > 0 || pageFrom > 0 || pageTo > 0)
+
+    fun withKeyword(query: String): ListUrlBuilder {
+        val result = if (supportsFilters) copy(mPrev = null, mNext = null, mJumpTo = null, hash = null) else ListUrlBuilder()
+        result.keyword = query
+        return result
+    }
+
     fun reset() {
         mode = MODE_NORMAL
         mPrev = null
@@ -76,7 +88,12 @@ data class ListUrlBuilder(
             mKeyword = keyword
         }
 
+    val index get() = mNext ?: mPrev
+    val isNext get() = mPrev == null
+    val seek get() = mJumpTo
+
     fun set(q: QuickSearch) {
+        reset()
         mode = q.mode
         this.category = q.category
         mKeyword = q.keyword
@@ -128,14 +145,13 @@ data class ListUrlBuilder(
     /**
      * @param query xxx=yyy&mmm=nnn
      */
-    // TODO page
     fun setQuery(query: String?) {
         reset()
         if (TextUtils.isEmpty(query)) {
             return
         }
         val queries = StringUtils.split(query, '&')
-        var category = 0
+        var category: Int? = null
         var keyword: String? = null
         var enableAdvanceSearch = false
         var advanceSearch = 0
@@ -150,47 +166,51 @@ data class ListUrlBuilder(
                 continue
             }
             val key = str.substring(0, index)
-            val value = str.substring(index + 1)
+            val value = URLDecoder.decode(str.substring(index + 1), "UTF-8")
+            require('\uFFFD' !in value && '\u0000' !in value)
             when (key) {
                 "f_cats" -> {
-                    val cats = NumberUtils.parseIntSafely(value, EhUtils.ALL_CATEGORY)
-                    category = category or (cats.inv() and EhUtils.ALL_CATEGORY)
+                    val cats = value.toInt().also { require(it in 0..EhUtils.ALL_CATEGORY) }
+                    category = (category ?: 0) or (cats.inv() and EhUtils.ALL_CATEGORY)
                 }
                 "f_doujinshi" -> if ("1" == value) {
-                    category = category or EhUtils.DOUJINSHI
+                    category = (category ?: 0) or EhUtils.DOUJINSHI
                 }
                 "f_manga" -> if ("1" == value) {
-                    category = category or EhUtils.MANGA
+                    category = (category ?: 0) or EhUtils.MANGA
                 }
                 "f_artistcg" -> if ("1" == value) {
-                    category = category or EhUtils.ARTIST_CG
+                    category = (category ?: 0) or EhUtils.ARTIST_CG
                 }
                 "f_gamecg" -> if ("1" == value) {
-                    category = category or EhUtils.GAME_CG
+                    category = (category ?: 0) or EhUtils.GAME_CG
                 }
                 "f_western" -> if ("1" == value) {
-                    category = category or EhUtils.WESTERN
+                    category = (category ?: 0) or EhUtils.WESTERN
                 }
                 "f_non-h" -> if ("1" == value) {
-                    category = category or EhUtils.NON_H
+                    category = (category ?: 0) or EhUtils.NON_H
                 }
                 "f_imageset" -> if ("1" == value) {
-                    category = category or EhUtils.IMAGE_SET
+                    category = (category ?: 0) or EhUtils.IMAGE_SET
                 }
                 "f_cosplay" -> if ("1" == value) {
-                    category = category or EhUtils.COSPLAY
+                    category = (category ?: 0) or EhUtils.COSPLAY
                 }
                 "f_asianporn" -> if ("1" == value) {
-                    category = category or EhUtils.ASIAN_PORN
+                    category = (category ?: 0) or EhUtils.ASIAN_PORN
                 }
                 "f_misc" -> if ("1" == value) {
-                    category = category or EhUtils.MISC
+                    category = (category ?: 0) or EhUtils.MISC
                 }
-                "f_search" -> try {
-                    keyword = URLDecoder.decode(value, "utf-8")
-                } catch (_: UnsupportedEncodingException) {
-                    // Ignore
-                } catch (_: IllegalArgumentException) {
+                "f_search" -> keyword = value
+                "prev", "next" -> {
+                    require(this.index == null && value.matches(Regex("[0-9]+(-[0-9]+)?")))
+                    setIndex(value, key == "next")
+                }
+                "seek" -> {
+                    require(seek == null)
+                    setJumpTo(LocalDate.parse(value).toString())
                 }
                 "advsearch" -> if ("1" == value) {
                     enableAdvanceSearch = true
@@ -213,25 +233,28 @@ data class ListUrlBuilder(
                 "f_sr" -> if ("on" == value) {
                     enableMinRating = true
                 }
-                "f_srdd" -> minRating = NumberUtils.parseIntSafely(value, -1)
+                "f_srdd" -> minRating = if (value.isEmpty()) -1 else value.toInt()
                 "f_sp" -> if ("on" == value) {
                     enablePage = true
                 }
-                "f_spf" -> pageFrom = NumberUtils.parseIntSafely(value, -1)
-                "f_spt" -> pageTo = NumberUtils.parseIntSafely(value, -1)
+                "f_spf" -> pageFrom = if (value.isEmpty()) -1 else value.toInt()
+                "f_spt" -> pageTo = if (value.isEmpty()) -1 else value.toInt()
                 "f_shash" -> hash = value
             }
         }
-        this.category = category
+        this.category = category ?: EhUtils.NONE
         mKeyword = keyword
         if (enableAdvanceSearch) {
             this.advanceSearch = advanceSearch
             if (enableMinRating) {
-                this.minRating = minRating
+                this.minRating = minRating.also { require(it in 2..5) }
             } else {
                 this.minRating = -1
             }
             if (enablePage) {
+                require(pageFrom == -1 || pageFrom > 0)
+                require(pageTo == -1 || pageTo > 0)
+                require(pageTo == -1 || pageFrom <= pageTo)
                 this.pageFrom = pageFrom
                 this.pageTo = pageTo
             } else {
@@ -262,16 +285,16 @@ data class ListUrlBuilder(
                 }
             }
             hash?.let {
-                ub.addQuery("f_shash", it)
+                ub.addQuery("f_shash", encodeUTF8(it))
             }
             mJumpTo?.let {
-                ub.addQuery("seek", it)
+                ub.addQuery("seek", encodeUTF8(it))
             }
             mPrev?.let {
-                ub.addQuery("prev", it)
+                ub.addQuery("prev", encodeUTF8(it))
             }
             mNext?.let {
-                ub.addQuery("next", it)
+                ub.addQuery("next", encodeUTF8(it))
             }
             // Advance search
             if (advanceSearch != -1) {
@@ -295,45 +318,19 @@ data class ListUrlBuilder(
             }
             ub.build()
         }
-        MODE_UPLOADER -> {
-            val sb = StringBuilder(EhUrl.host)
-            mKeyword?.let {
-                sb.append("uploader/")
-                sb.append(encodeUTF8(it))
-            }
-            mPrev?.let {
-                sb.append("?prev=").append(it)
-            }
-            mNext?.let {
-                sb.append("?next=").append(it)
-            }
-            mJumpTo?.let {
-                sb.append("&seek=").append(it)
-            }
-            sb.toString()
-        }
-        MODE_TAG -> {
-            val sb = StringBuilder(EhUrl.host)
-            mKeyword?.let {
-                sb.append("tag/")
-                sb.append(encodeUTF8(it))
-            }
-            mPrev?.let {
-                sb.append("?prev=").append(it)
-            }
-            mNext?.let {
-                sb.append("?next=").append(it)
-            }
-            mJumpTo?.let {
-                sb.append("&seek=").append(it)
-            }
-            sb.toString()
+        MODE_UPLOADER, MODE_TAG -> {
+            val path = if (mode == MODE_TAG) "tag/" else "uploader/"
+            val ub = UrlBuilder(EhUrl.host + path + encodeUTF8(mKeyword.orEmpty()))
+            mPrev?.let { ub.addQuery("prev", encodeUTF8(it)) }
+            mNext?.let { ub.addQuery("next", encodeUTF8(it)) }
+            mJumpTo?.let { ub.addQuery("seek", encodeUTF8(it)) }
+            ub.build()
         }
         MODE_WHATS_HOT -> EhUrl.popularUrl
         MODE_IMAGE_SEARCH -> {
             val ub = UrlBuilder(EhUrl.host)
             hash?.let {
-                ub.addQuery("f_shash", it)
+                ub.addQuery("f_shash", encodeUTF8(it))
             }
             ub.build()
         }
@@ -344,7 +341,7 @@ data class ListUrlBuilder(
                 sb.append(encodeUTF8(it))
             }
             mJumpTo?.let {
-                sb.append("&p=").append(it)
+                sb.append("&p=").append(encodeUTF8(it))
             }
             sb.toString()
         }

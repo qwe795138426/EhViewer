@@ -27,6 +27,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
 
@@ -37,7 +38,7 @@ class EditTextCheckBoxDialogBuilder(
     hint: String?,
     checkText: String?,
     checked: Boolean,
-) : AlertDialog.Builder(
+) : MaterialAlertDialogBuilder(
     context,
 ),
     OnEditorActionListener {
@@ -73,7 +74,7 @@ class EditTextCheckBoxDialogBuilder(
         mCheckBox = view.findViewById(R.id.checkbox)
         mCheckBox.text = checkText
         mCheckBox.isChecked = checked
-        view.setOnClickListener { mCheckBox.toggle() }
+        setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.cancel() }
         editText = view.findViewById(R.id.edit_text)
         editText.setText(text)
         editText.setSelection(editText.text.length)
