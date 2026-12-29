@@ -34,7 +34,19 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
+
+      - name: Verify the reviewed source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=3f80289548cd1a55cb58b8d6525478905ca31bd0
+          test "$(git rev-parse HEAD^)" = "$source"
+          test "$(git rev-parse "$source^{tree}")" = 97cb6be74f682a3b353d47d42656e6ebf157d769
+          test "$(git diff --name-only "$source" HEAD)" = .github/workflows/zhviewer-cloud.yml
+          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/zhviewer-cloud.yml'
+          printf 'Reviewed source: %s\nCI wrapper: %s\n' "$source" "$GITHUB_SHA"
 
       - name: Set up JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -63,6 +75,65 @@ jobs:
       - name: Build unsigned release
         run: ./gradlew :app:assembleRelease -PzhviewerUnsignedRelease=true --no-daemon --no-parallel --max-workers=2
 
+      - name: Resolve test dependencies and run regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/zhviewer-ci-tests.init.gradle" <<'GROOVY'
+          gradle.beforeProject { p ->
+              if (p == p.rootProject) {
+                  def coordinates = [
+                      'org.jetbrains.kotlin:kotlin-stdlib:2.3.21',
+                      'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.3.21',
+                      'org.jetbrains.kotlin:kotlin-reflect:2.3.21',
+                      'org.jetbrains.kotlin:kotlin-script-runtime:2.3.21',
+                      'org.jetbrains.kotlin:kotlin-daemon-embeddable:2.3.21',
+                      'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1',
+                      'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2',
+                      'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0',
+                      'org.jetbrains:annotations:23.0.0',
+                      'junit:junit:4.13.2',
+                      'org.hamcrest:hamcrest-core:1.3',
+                      'com.squareup.okhttp3:okhttp-jvm:5.5.1',
+                      'com.squareup.okhttp3:okhttp-coroutines:5.5.1',
+                      'com.squareup.okhttp3:okhttp-tls:5.5.1',
+                      'com.squareup.okio:okio-jvm:3.18.2',
+                  ]
+                  def artifacts = coordinates.collect { coordinate ->
+                      def configuration = p.configurations.detachedConfiguration(p.dependencies.create(coordinate))
+                      configuration.transitive = false
+                      configuration
+                  }
+                  p.tasks.register('resolveZhviewerCiTestArtifacts') {
+                      doLast { artifacts.each { it.resolve() } }
+                  }
+              }
+          }
+          GROOVY
+          ./gradlew -I "$RUNNER_TEMP/zhviewer-ci-tests.init.gradle" resolveZhviewerCiTestArtifacts --no-daemon --no-parallel --max-workers=2
+          python3 tools/tests/test-upstream-queue.py
+          python3 tools/tests/test-upstream-presence.py
+          python3 tools/tests/test-upstream-service.py
+          python3 tools/tests/test-upstream-session.py
+          python3 tools/tests/test-apk-identity.py
+          python3 tools/tests/test-gallery-spacing.py
+          python3 tools/tests/test-gallery-theme.py
+          cache="$HOME/.gradle/caches/modules-2/files-2.1"
+          export OKHTTP_JVM_JAR="$(find "$cache/com.squareup.okhttp3/okhttp-jvm/5.5.1" -type f -name 'okhttp-jvm-5.5.1.jar' -print -quit)"
+          export OKHTTP_COROUTINES_JAR="$(find "$cache/com.squareup.okhttp3/okhttp-coroutines/5.5.1" -type f -name 'okhttp-coroutines-5.5.1.jar' -print -quit)"
+          export OKHTTP_TLS_JAR="$(find "$cache/com.squareup.okhttp3/okhttp-tls/5.5.1" -type f -name 'okhttp-tls-5.5.1.jar' -print -quit)"
+          export OKIO_JVM_JAR="$(find "$cache/com.squareup.okio/okio-jvm/3.18.2" -type f -name 'okio-jvm-3.18.2.jar' -print -quit)"
+          test -f "$OKHTTP_JVM_JAR" && test -f "$OKHTTP_COROUTINES_JAR" && test -f "$OKHTTP_TLS_JAR" && test -f "$OKIO_JVM_JAR"
+          python3 tools/tests/test-okhttp-profile.py
+
+      - name: Verify generated Room schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c 'import json,pathlib; files=list(pathlib.Path("app/schemas").rglob("*.json")); assert files; [json.loads(p.read_text()) for p in files]; print("Validated",len(files),"schema JSON files")'
+          git diff --exit-code -- app/schemas
+          test -z "$(git status --porcelain --untracked-files=all -- app/schemas)"
+
       - name: Align and check unsigned artifacts
         shell: bash
         run: |
@@ -81,6 +152,7 @@ jobs:
           test "$(cat cloud-output/COMMIT)" = "$GITHUB_SHA"
           printf '%s\n' 'UNSIGNED: do not install as an upgrade. Sign locally using the documented process.' > cloud-output/UNSIGNED.txt
           (cd cloud-output && sha256sum ./* > SHA256SUMS)
+          python3 tools/verify-cloud-output.py cloud-output "$GITHUB_SHA"
 
       - name: Upload unsigned artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
