@@ -71,8 +71,8 @@ android {
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "org.moedog.ehviewer"
-        versionCode = 180031
-        versionName = "1.8.14-zh.16"
+        versionCode = 180035
+        versionName = "1.8.14-zh.20"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
         ndk {

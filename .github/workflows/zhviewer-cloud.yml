@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - zhviewer-cloud-ci
+      - zhviewer-security-ci
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,10 @@ jobs:
           set -euo pipefail
           test "$REPOSITORY_IS_PRIVATE" = false
           test "$GITHUB_REPOSITORY" = 'qwe795138426/EhViewer'
-          test "$GITHUB_REF" = 'refs/heads/zhviewer-cloud-ci'
+          case "$GITHUB_REF" in
+            refs/heads/zhviewer-cloud-ci|refs/heads/zhviewer-security-ci) ;;
+            *) exit 1 ;;
+          esac
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
       - name: Checkout selected commit
