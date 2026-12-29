@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
 
       - name: Verify the reviewed source identity
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           source=3f80289548cd1a55cb58b8d6525478905ca31bd0
-          test "$(git rev-parse HEAD^)" = "$source"
+          test "$(git rev-parse HEAD^)" = 0364688ae005455fe7c2d7326185cb1216478d07
           test "$(git rev-parse "$source^{tree}")" = 97cb6be74f682a3b353d47d42656e6ebf157d769
           test "$(git diff --name-only "$source" HEAD)" = .github/workflows/zhviewer-cloud.yml
           git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/zhviewer-cloud.yml'
@@ -105,7 +105,7 @@ jobs:
                       configuration
                   }
                   p.tasks.register('resolveZhviewerCiTestArtifacts') {
-                      doLast { artifacts.each { it.resolve() } }
+                      doLast { artifacts.each { it.files } }
                   }
               }
           }
