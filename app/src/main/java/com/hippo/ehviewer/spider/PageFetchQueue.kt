@@ -146,6 +146,7 @@ internal class PageFetchQueue(
         val skipHath = force && currentJob?.isActive == true
         if (force || currentJob?.isActive != true) {
             val startedAt = limitEpoch
+            val startedInBook = book
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 currentJob?.join()
                 runCatching {
@@ -179,8 +180,13 @@ internal class PageFetchQueue(
                         mFetcherJobMap.remove(index)
                         waitingForSlot.remove(index)
                         receiving.remove(index)
-                        if (book != null) {
-                            if (failure is CancellationException) book?.revisit(index)
+                        val activeBook = book
+                        if (activeBook != null) {
+                            // A read (or an earlier download window) may finish after this
+                            // window reset its state and skipped the still-active index.
+                            if (failure is CancellationException ||
+                                failure == null && startedInBook !== activeBook && !isStateDone(getPageState(index))
+                            ) activeBook.revisit(index)
                             fillDownloadSlots()
                         } else {
                             when (getPageState(index)) {
