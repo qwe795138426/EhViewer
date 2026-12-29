@@ -22,9 +22,9 @@ for abi in arm64-v8a armeabi-v7a x86_64 universal; do
   test -f "$input"
   python3 "$(dirname "$0")/verify-apk-properties.py" "$input" "$abi" "$tools" > "$output_dir/${abi}-unsigned-badging.txt"
   "$tools/apksigner" sign --ks "$keystore" --ks-key-alias zhviewer \
-    --ks-pass "file:$password_file" --key-pass "file:$password_file" \
+    --ks-pass "file:$password_file" \
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-    --v4-signing-enabled false --out "$output" "$input"
+    --v4-signing-enabled false --out "$output" "$input" < /dev/null
   "$tools/apksigner" verify --verbose --print-certs "$output" > "$output_dir/${abi}-verification.txt"
   grep -F "certificate SHA-256 digest: $expected" "$output_dir/${abi}-verification.txt" >/dev/null
   for scheme in 1 2 3; do grep -E "Verified using v${scheme} scheme .*: true" "$output_dir/${abi}-verification.txt" >/dev/null; done

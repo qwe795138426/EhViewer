@@ -48,9 +48,14 @@ try:
         if z.testzip() is not None:
             fail("corrupt ZIP entry")
     subprocess.run([str(tools / "zipalign"), "-c", "-P", "16", "4", str(apk)], check=True, stdout=subprocess.DEVNULL)
-    verified = subprocess.run([str(tools / "apksigner"), "verify", str(apk)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    verified = subprocess.run([str(tools / "apksigner"), "verify", str(apk)], capture_output=True, text=True)
     if verified.returncode == 0:
         fail("APK verifies as signed")
+    # Accept only the known diagnostic for an unsigned APK; tool failures and
+    # other verification errors must never be mistaken for an unsigned file.
+    diagnostic = (verified.stdout + verified.stderr).splitlines()
+    if verified.returncode != 1 or diagnostic != ["DOES NOT VERIFY", "ERROR: Missing META-INF/MANIFEST.MF"]:
+        fail("apksigner failed or returned an unexpected verification result")
     result = subprocess.run([str(tools / "aapt"), "dump", "badging", str(apk)], check=True, capture_output=True, text=True)
     packages = [line for line in result.stdout.splitlines() if line.startswith("package: ")]
     native = [line for line in result.stdout.splitlines() if line.startswith("native-code:")]
@@ -58,7 +63,7 @@ try:
         fail("missing or duplicate package/native metadata")
     pairs = re.findall(r"(?<![A-Za-z0-9_])(name|versionCode|versionName)='([^']*)'", packages[0])
     fields = dict(pairs)
-    if len(pairs) != 3 or fields != {"name": "org.moedog.ehviewer", "versionCode": "180030", "versionName": "1.8.14-zh.15"}:
+    if len(pairs) != 3 or fields != {"name": "org.moedog.ehviewer", "versionCode": "180031", "versionName": "1.8.14-zh.16"}:
         fail("unexpected application identity or version")
     if not re.fullmatch(r"native-code:(?: '[A-Za-z0-9_-]+')+", native[0]):
         fail("malformed native ABI metadata")
