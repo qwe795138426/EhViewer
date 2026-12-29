@@ -34,7 +34,7 @@ import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.LongList
 import java.util.LinkedList
 
-object DownloadManager : OnSpiderListener {
+object DownloadManager {
     // All download info list
     private val mAllInfoList: LinkedList<DownloadInfo>
 
@@ -61,6 +61,8 @@ object DownloadManager : OnSpiderListener {
     private var mDownloadListener: DownloadListener? = null
     private var mCurrentTask: DownloadInfo? = null
     private var mCurrentSpider: SpiderQueen? = null
+    // Assigned and checked on the main thread; each listener tags its own posted callbacks.
+    private var mCurrentSession: DownloadSession? = null
 
     init {
         // Get all download dirname
@@ -189,7 +191,9 @@ object DownloadManager : OnSpiderListener {
             val spider = SpiderQueen.obtainSpiderQueen(info, SpiderQueen.MODE_DOWNLOAD)
             mCurrentTask = info
             mCurrentSpider = spider
-            spider.addOnSpiderListener(this)
+            val session = DownloadSession()
+            mCurrentSession = session
+            spider.addOnSpiderListener(session)
             info.state = DownloadInfo.STATE_DOWNLOAD
             info.speed = -1
             info.remaining = -1
@@ -625,9 +629,11 @@ object DownloadManager : OnSpiderListener {
     private fun stopCurrentDownloadInternal(): DownloadInfo? {
         val info = mCurrentTask
         val spider = mCurrentSpider
+        val session = mCurrentSession
+        mCurrentSession = null
         // Release spider
         if (spider != null) {
-            spider.removeOnSpiderListener(this@DownloadManager)
+            if (session != null) spider.removeOnSpiderListener(session)
             SpiderQueen.releaseSpiderQueen(spider, SpiderQueen.MODE_DOWNLOAD)
         }
         mCurrentTask = null
@@ -805,77 +811,84 @@ object DownloadManager : OnSpiderListener {
     val isIdle: Boolean
         get() = mCurrentTask == null && mWaitList.isEmpty()
 
-    override fun onGetPages(pages: Int) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+    private class DownloadSession : OnSpiderListener {
+        private fun post(task: NotifyTask) {
+            task.setSession(this)
+            SimpleHandler.getInstance().post(task)
         }
-        task.setOnGetPagesData(pages)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onGet509(index: Int) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+        override fun onGetPages(pages: Int) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnGetPagesData(pages)
+            post(task)
         }
-        task.setOnGet509Data(index)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onPageDownload(
-        index: Int,
-        contentLength: Long,
-        receivedSize: Long,
-        bytesRead: Int,
-    ) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+        override fun onGet509(index: Int) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnGet509Data(index)
+            post(task)
         }
-        task.setOnPageDownloadData(index, contentLength, receivedSize, bytesRead)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+        override fun onPageDownload(
+            index: Int,
+            contentLength: Long,
+            receivedSize: Long,
+            bytesRead: Int,
+        ) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnPageDownloadData(index, contentLength, receivedSize, bytesRead)
+            post(task)
         }
-        task.setOnPageSuccessData(index, finished, downloaded, total)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onPageFailure(
-        index: Int,
-        error: String?,
-        finished: Int,
-        downloaded: Int,
-        total: Int,
-    ) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+        override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnPageSuccessData(index, finished, downloaded, total)
+            post(task)
         }
-        task.setOnPageFailureDate(index, error, finished, downloaded, total)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onFinish(finished: Int, downloaded: Int, total: Int) {
-        var task = mNotifyTaskPool.pop()
-        if (task == null) {
-            task = NotifyTask()
+        override fun onPageFailure(
+            index: Int,
+            error: String?,
+            finished: Int,
+            downloaded: Int,
+            total: Int,
+        ) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnPageFailureDate(index, error, finished, downloaded, total)
+            post(task)
         }
-        task.setOnFinishDate(finished, downloaded, total)
-        SimpleHandler.getInstance().post(task)
-    }
 
-    override fun onGetImageSuccess(index: Int, image: Image?) {
-        // Ignore
-    }
+        override fun onFinish(finished: Int, downloaded: Int, total: Int) {
+            var task = mNotifyTaskPool.pop()
+            if (task == null) {
+                task = NotifyTask()
+            }
+            task.setOnFinishDate(finished, downloaded, total)
+            post(task)
+        }
 
-    override fun onGetImageFailure(index: Int, error: String?) {
-        // Ignore
+        override fun onGetImageSuccess(index: Int, image: Image?) {
+            // Ignore
+        }
+
+        override fun onGetImageFailure(index: Int, error: String?) {
+            // Ignore
+        }
     }
 
     interface DownloadInfoListener {
@@ -949,6 +962,7 @@ object DownloadManager : OnSpiderListener {
     }
 
     private class NotifyTask : Runnable {
+        private var mSession: DownloadSession? = null
         private var mType = 0
         private var mPages = 0
         private var mIndex = 0
@@ -959,6 +973,10 @@ object DownloadManager : OnSpiderListener {
         private var mFinished = 0
         private var mDownloaded = 0
         private var mTotal = 0
+        fun setSession(session: DownloadSession) {
+            mSession = session
+        }
+
         fun setOnGetPagesData(pages: Int) {
             mType = TYPE_ON_GET_PAGES
             mPages = pages
@@ -1013,6 +1031,13 @@ object DownloadManager : OnSpiderListener {
         }
 
         override fun run() {
+            // Removing a listener cannot retract notifications already in the main-thread queue.
+            if (mSession == null || mSession !== mCurrentSession) {
+                mSession = null
+                mError = null
+                mNotifyTaskPool.push(this)
+                return
+            }
             when (mType) {
                 TYPE_ON_GET_PAGES -> {
                     val info = mCurrentTask
@@ -1083,9 +1108,11 @@ object DownloadManager : OnSpiderListener {
                     mCurrentTask = null
                     val spider = mCurrentSpider
                     mCurrentSpider = null
+                    val session = mCurrentSession!!
+                    mCurrentSession = null
                     // Release spider
                     if (spider != null) {
-                        spider.removeOnSpiderListener(DownloadManager)
+                        spider.removeOnSpiderListener(session)
                         SpiderQueen.releaseSpiderQueen(spider, SpiderQueen.MODE_DOWNLOAD)
                     }
                     // Check null
@@ -1121,6 +1148,8 @@ object DownloadManager : OnSpiderListener {
                     }
                 }
             }
+            mSession = null
+            mError = null
             mNotifyTaskPool.push(this)
         }
     }
