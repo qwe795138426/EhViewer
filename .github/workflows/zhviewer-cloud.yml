@@ -5,6 +5,7 @@ on:
     branches:
       - zhviewer-cloud-ci
       - zhviewer-security-ci
+      - zhviewer-combined-ci
   workflow_dispatch:
 
 permissions:
@@ -24,7 +25,7 @@ jobs:
           test "$REPOSITORY_IS_PRIVATE" = false
           test "$GITHUB_REPOSITORY" = 'qwe795138426/EhViewer'
           case "$GITHUB_REF" in
-            refs/heads/zhviewer-cloud-ci|refs/heads/zhviewer-security-ci) ;;
+            refs/heads/zhviewer-cloud-ci|refs/heads/zhviewer-security-ci|refs/heads/zhviewer-combined-ci) ;;
             *) exit 1 ;;
           esac
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]

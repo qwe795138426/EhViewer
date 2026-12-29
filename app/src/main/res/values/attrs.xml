@@ -37,6 +37,10 @@
         <attr name="contentColorThemePrimary" format="color" />
         <attr name="contentColorThemeAccent" format="color" />
         <attr name="contentColorReactive" format="color" />
+        <attr name="galleryMetaColor" format="color" />
+        <attr name="galleryCategoryColor" format="color" />
+        <attr name="gallerySurfaceEdgeColor" format="color" />
+        <attr name="galleryActionToneColor" format="color" />
 
         <attr name="widgetColorThemePrimary" format="color" />
         <attr name="widgetColorThemeAccent" format="color" />

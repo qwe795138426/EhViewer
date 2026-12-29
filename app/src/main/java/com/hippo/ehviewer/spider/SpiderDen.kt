@@ -148,6 +148,10 @@ class SpiderDen(
         }
     }
 
+    // A download must never treat a read-cache entry as already saved to its destination.
+    fun containsExistingImage(index: Int, @SpiderQueen.Mode mode: Int): Boolean =
+        (mode == SpiderQueen.MODE_READ && containInCache(index)) || containInDownloadDir(index)
+
     operator fun contains(index: Int): Boolean = when (mode) {
         SpiderQueen.MODE_READ -> {
             containInCache(index) || containInDownloadDir(index)

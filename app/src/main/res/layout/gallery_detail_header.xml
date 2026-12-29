@@ -114,7 +114,7 @@
             android:text="@string/download"
             android:textColor="@color/action_ink"
             android:textSize="14sp"
-            app:backgroundTint="@color/action_tone"
+            app:backgroundTint="?attr/galleryActionToneColor"
             app:icon="@drawable/v_download_x24"
             app:iconTint="@color/action_ink" />
     </LinearLayout>

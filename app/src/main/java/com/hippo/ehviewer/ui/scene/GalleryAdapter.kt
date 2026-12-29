@@ -84,6 +84,7 @@ internal abstract class GalleryAdapter(
                             MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
                     }
                     recyclerView.addItemDecoration(mListDecoration!!)
+                    recyclerView.alignGalleryEdges(mResources, mResources.getDimensionPixelOffset(R.dimen.gallery_list_interval))
                     notifyDataSetChanged()
                 }
                 TYPE_GRID -> {
@@ -103,6 +104,7 @@ internal abstract class GalleryAdapter(
                             MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
                     }
                     recyclerView.addItemDecoration(mGirdDecoration!!)
+                    recyclerView.alignGalleryEdges(mResources, mResources.getDimensionPixelOffset(R.dimen.gallery_grid_interval))
                     notifyDataSetChanged()
                 }
             }

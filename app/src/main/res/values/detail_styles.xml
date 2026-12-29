@@ -24,13 +24,13 @@
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">2</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/gallery_meta</item>
+        <item name="android:textColor">?attr/galleryMetaColor</item>
     </style>
 
     <style name="DetailMeta">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">@color/gallery_meta</item>
+        <item name="android:textColor">?attr/galleryMetaColor</item>
         <item name="android:textSize">13sp</item>
     </style>
 

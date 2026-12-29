@@ -81,7 +81,7 @@
                 android:maxWidth="116dp"
                 android:singleLine="false"
                 android:maxLines="2"
-                android:textColor="@color/gallery_category" />
+                android:textColor="?attr/galleryCategoryColor" />
         </LinearLayout>
 
         <TextView
@@ -161,7 +161,7 @@
             android:layout_height="wrap_content"
             android:layout_below="@id/title"
             android:layout_toLeftOf="@id/reorder_box"
-            android:textColor="@color/gallery_meta"
+            android:textColor="?attr/galleryMetaColor"
             android:layout_alignLeft="@id/title"
             android:textSize="@dimen/text_super_small" />
 
@@ -171,7 +171,7 @@
             android:layout_height="wrap_content"
             android:layout_below="@id/percent"
             android:layout_alignLeft="@id/title"
-            android:textColor="@color/gallery_meta"
+            android:textColor="?attr/galleryMetaColor"
             android:layout_toLeftOf="@id/reorder_box"
             android:layout_marginRight="8dp"
             android:textSize="@dimen/text_super_small" />

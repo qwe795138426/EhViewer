@@ -29,6 +29,6 @@
         android:minHeight="36dp"
         android:paddingHorizontal="16dp"
         android:text="@string/no_tags"
-        android:textColor="@color/gallery_meta"
+        android:textColor="?attr/galleryMetaColor"
         android:textSize="14sp" />
 </LinearLayout>

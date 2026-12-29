@@ -24,7 +24,7 @@
         android:id="@+id/active_filters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/action_tone"
+        android:background="?attr/galleryActionToneColor"
         android:gravity="center_vertical"
         android:visibility="gone">
 

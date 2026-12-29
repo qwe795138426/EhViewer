@@ -528,7 +528,24 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             this@SpiderQueen, Settings.downloadThreadCount.coerceAtLeast(1), Settings.smartPreload,
             { size }, ::getPageState,
             { index, failure -> updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(failure)) },
-            ::doInJob,
+            completeLocal = { index ->
+                val mode = mSpiderDen.mode
+                if (!mSpiderDen.containsExistingImage(index, mode)) {
+                    false
+                } else {
+                    val context = currentCoroutineContext()
+                    synchronized(this@SpiderQueen) {
+                        context.ensureActive()
+                        if (mSpiderDen.mode == mode) {
+                            updatePageState(index, STATE_FINISHED)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+            },
+            fetch = ::doInJob,
         )
         private val pTokenLock = Mutex()
         private var showKey: String? = null

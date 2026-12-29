@@ -56,6 +56,7 @@ class DownloadService :
     private var mDownloadedDelay: NotificationDelay? = null
     private var m509Delay: NotificationDelay? = null
     private var mChannelID: String? = null
+    private var foregroundDenied = false
 
     override fun onCreate() {
         super.onCreate()
@@ -76,7 +77,15 @@ class DownloadService :
             .setContentText(null)
             .setSubText(null)
             .setProgress(0, 0, true)
-        startForeground(ID_DOWNLOADING, mDownloadingBuilder!!.build())
+        try {
+            startForeground(ID_DOWNLOADING, mDownloadingBuilder!!.build())
+        } catch (failure: RuntimeException) {
+            // Android can reject a foreground start from the background or without permission.
+            Log.w("DownloadService", "Unable to start foreground service", failure)
+            foregroundDenied = true
+            mDownloadManager?.setDownloadListener(null)
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
@@ -92,6 +101,10 @@ class DownloadService :
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (foregroundDenied) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         handleIntent(intent)
         return START_STICKY
     }

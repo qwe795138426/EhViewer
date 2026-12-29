@@ -20,6 +20,7 @@ internal class PageFetchQueue(
     private val pageCount: () -> Int,
     private val getPageState: (Int) -> Int,
     private val failed: (Int, Throwable) -> Unit,
+    private val completeLocal: suspend (Int) -> Boolean = { false },
     private val fetch: suspend (index: Int, force: Boolean, skipHath: Boolean, receiving: () -> Unit) -> Unit,
 ) {
     private val size get() = pageCount()
@@ -148,6 +149,7 @@ internal class PageFetchQueue(
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 currentJob?.join()
                 runCatching {
+                    if (!force && completeLocal(index)) return@launch
                     mSemaphore.withPermit {
                         val owner = currentCoroutineContext()[Job]!!
                         synchronized(mFetcherJobMap) {

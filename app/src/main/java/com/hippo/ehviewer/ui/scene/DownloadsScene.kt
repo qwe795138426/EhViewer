@@ -394,6 +394,7 @@ class DownloadsScene :
         val paddingV = resources.getDimensionPixelOffset(R.dimen.gallery_list_margin_v)
         val decoration = MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
         mRecyclerView!!.addItemDecoration(decoration)
+        mRecyclerView!!.alignGalleryEdges(resources, interval)
         if (mInitPosition >= 0) {
             mRecyclerView!!.scrollToPosition(mInitPosition)
             mInitPosition = -1

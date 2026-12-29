@@ -131,6 +131,85 @@ class PageFetchQueueTest {
         }
     }
 
+    @Test fun localPageBypassesBusyTransferButForcedReloadWaits() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(3)
+            val gate = CompletableDeferred<Unit>()
+            val starts = mutableListOf<Int>()
+            val queue = PageFetchQueue(this, 1, true, { 3 }, state::get, { _, t -> throw t },
+                completeLocal = { index ->
+                    if (index == 1) {
+                        state[index] = SpiderQueen.STATE_FINISHED
+                        true
+                    } else false
+                },
+            ) { index, _, _, receiving ->
+                starts.add(index)
+                receiving()
+                if (index == 0) gate.await()
+                state[index] = SpiderQueen.STATE_FINISHED
+            }
+            queue.launch(0)
+            yield()
+            queue.launch(1)
+            queue.await(1)
+            assertEquals(SpiderQueen.STATE_FINISHED, state[1])
+            assertEquals(listOf(0), starts)
+            queue.launch(1, force = true)
+            yield()
+            assertEquals(listOf(0), starts)
+            gate.complete(Unit)
+            queue.await(1)
+            assertEquals(listOf(0, 1), starts)
+        }
+    }
+
+    @Test fun forcedReloadCancelsInFlightLocalProbe() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(1)
+            val probeStarted = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            val starts = mutableListOf<Int>()
+            val queue = PageFetchQueue(this, 1, true, { 1 }, state::get, { _, t -> throw t },
+                completeLocal = { index ->
+                    probeStarted.complete(Unit)
+                    gate.await()
+                    state[index] = SpiderQueen.STATE_FINISHED
+                    true
+                },
+            ) { index, _, _, receiving ->
+                starts.add(index)
+                receiving()
+                state[index] = SpiderQueen.STATE_FINISHED
+            }
+            queue.launch(0)
+            probeStarted.await()
+            queue.launch(0, force = true)
+            queue.await(0)
+            assertEquals(listOf(0), starts)
+            assertEquals(SpiderQueen.STATE_FINISHED, state[0])
+            assertTrue(!gate.isCompleted)
+        }
+    }
+
+    @Test fun localMissFallsBackToFetch() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(1)
+            val starts = mutableListOf<Int>()
+            val queue = PageFetchQueue(this, 1, true, { 1 }, state::get, { _, t -> throw t },
+                completeLocal = { false },
+            ) { index, _, _, receiving ->
+                starts.add(index)
+                receiving()
+                state[index] = SpiderQueen.STATE_FINISHED
+            }
+            queue.launch(0)
+            queue.await(0)
+            assertEquals(listOf(0), starts)
+            assertEquals(SpiderQueen.STATE_FINISHED, state[0])
+        }
+    }
+
     @Test fun jumpsDuringBookDownload() = runBlocking {
         val f = Fixture(this, 1, true, size = 8)
         f.queue.enterDownloadMode()
