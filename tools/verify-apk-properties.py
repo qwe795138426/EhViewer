@@ -63,7 +63,7 @@ try:
         fail("missing or duplicate package/native metadata")
     pairs = re.findall(r"(?<![A-Za-z0-9_])(name|versionCode|versionName)='([^']*)'", packages[0])
     fields = dict(pairs)
-    if len(pairs) != 3 or fields != {"name": "org.moedog.ehviewer", "versionCode": "180036", "versionName": "1.8.14-zh.21"}:
+    if len(pairs) != 3 or fields != {"name": "org.moedog.ehviewer", "versionCode": "180037", "versionName": "1.8.14-zh.22"}:
         fail("unexpected application identity or version")
     if not re.fullmatch(r"native-code:(?: '[A-Za-z0-9_-]+')+", native[0]):
         fail("malformed native ABI metadata")
