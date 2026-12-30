@@ -89,6 +89,7 @@ import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.LongList
+import kotlin.math.abs
 import rikka.core.res.resolveColor
 
 @SuppressLint("RtlHardcoded")
@@ -1404,6 +1405,33 @@ class DownloadsScene :
         )
 
         override fun isLongPressDragEnabled(): Boolean = false
+
+        // Adapted from EhViewer-NekoInverter/EhViewer 15869b96 (小白-白) for zhviewer's dp2pix.
+        override fun canDropOver(
+            recyclerView: RecyclerView,
+            current: RecyclerView.ViewHolder,
+            target: RecyclerView.ViewHolder,
+        ): Boolean {
+            // Keep the first attached child as the grid anchor until we reach the top.
+            return target.itemView !== recyclerView.layoutManager?.getChildAt(0) || !recyclerView.canScrollVertically(-1)
+        }
+
+        override fun interpolateOutOfBoundsScroll(
+            recyclerView: RecyclerView,
+            viewSize: Int,
+            viewSizeOutOfBounds: Int,
+            totalSize: Int,
+            msSinceStartScroll: Long,
+        ): Int {
+            if (viewSizeOutOfBounds == 0 || viewSize == 0) return 0
+            val direction = if (viewSizeOutOfBounds > 0) 1 else -1
+            val outOfBoundsRatio = (abs(viewSizeOutOfBounds.toFloat()) / viewSize).coerceAtMost(1f)
+            val edgeFactor = outOfBoundsRatio * (2f - outOfBoundsRatio)
+            val timeFactor = (msSinceStartScroll / 2000f).coerceIn(0.25f, 1f)
+            val baseSpeed = if (direction < 0) 2f * (edgeFactor * 4f).coerceAtMost(1f) else 2f
+            val speed = baseSpeed + 7f * edgeFactor * timeFactor
+            return direction * LayoutUtils.dp2pix(recyclerView.context, speed).coerceAtLeast(1)
+        }
 
         override fun onMove(
             recyclerView: RecyclerView,
