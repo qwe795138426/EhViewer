@@ -3,7 +3,7 @@ name: ZhViewer unsigned cloud build
 on:
   push:
     branches:
-      - zhviewer-download-session-ci
+      - zhviewer-download-drag-ci
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
           set -euo pipefail
           test "$REPOSITORY_IS_PRIVATE" = false
           test "$GITHUB_REPOSITORY" = 'qwe795138426/EhViewer'
-          test "$GITHUB_REF" = 'refs/heads/zhviewer-download-session-ci'
+          test "$GITHUB_REF" = 'refs/heads/zhviewer-download-drag-ci'
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
       - name: Checkout selected commit
@@ -36,20 +36,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base=bcde75f8350e4a516d367ec99d48067dc721891f
-          integrated=8f986ecd75bf426baf671d928d2e16695544faab
+          base=00a7f3d2e95a877e77981ad4ffef656fb001bf69
+          integrated=7ab9b1569f40b496946a882b5b8db2676d8a8d85
           test "$(git rev-parse HEAD^)" = "$integrated"
           test "$(git rev-parse HEAD^^)" = "$base"
-          test "$(git rev-parse "$integrated^{tree}")" = 0c3a8607b6fe38113ecc2082cea83527434e5ff4
+          test "$(git rev-parse "$integrated^{tree}")" = 8be39b01a0ba5dc03fb0e9d727bd81db526dc1f2
           test "$(git diff --name-only "$integrated" HEAD)" = .github/workflows/zhviewer-cloud.yml
           git diff --exit-code "$base" "$integrated" -- . \
-            ':(exclude)app/src/main/java/com/hippo/ehviewer/download/DownloadManager.kt' \
-            ':(exclude)tools/tests/test-download-session.py' \
-            ':(exclude)tools/tests/test-download-retry.py'
-          test "$(git rev-parse HEAD:app/src/main/java/com/hippo/ehviewer/download/DownloadManager.kt)" = 0cb705a0b334c2c9b80b432641577ae70d0a973e
-          test "$(git rev-parse HEAD:tools/tests/test-download-session.py)" = 5ffcf7e4e4b720aacdb632e6228c227b0a7efec3
-          test "$(git rev-parse HEAD:tools/tests/test-download-retry.py)" = 553a4134f8154a5ce93f7ac51a6b5b2000a1540b
-          printf 'Green CI base: %s\nIntegrated session revision: %s\nCI wrapper: %s\n' "$base" "$integrated" "$GITHUB_SHA"
+            ':(exclude)app/src/main/java/com/hippo/ehviewer/ui/scene/DownloadsScene.kt' \
+            ':(exclude)tools/tests/test-download-drag.py'
+          test "$(git rev-parse HEAD:app/src/main/java/com/hippo/ehviewer/ui/scene/DownloadsScene.kt)" = 76997a88c4cb458982302d54681f7c0adfd2d413
+          test "$(git rev-parse HEAD:tools/tests/test-download-drag.py)" = aec84e474d18bb9eb77598d4b35e2e222dce7732
+          printf 'Green CI base: %s\nIntegrated drag revision: %s\nCI wrapper: %s\n' "$base" "$integrated" "$GITHUB_SHA"
 
       - name: Set up JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -115,6 +113,7 @@ jobs:
           GROOVY
           ./gradlew -I "$RUNNER_TEMP/zhviewer-ci-tests.init.gradle" resolveZhviewerCiTestArtifacts --no-daemon --no-parallel --max-workers=2
           unset ZHVIEWER_TEST_ROOT
+          python3 tools/tests/test-download-drag.py
           python3 tools/tests/test-download-session.py
           python3 tools/tests/test-download-retry.py
           python3 tools/tests/test-upstream-queue.py
