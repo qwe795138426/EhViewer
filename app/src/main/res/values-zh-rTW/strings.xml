@@ -331,7 +331,7 @@
     <string name="download_state_none">閒置中</string>
     <string name="download_state_wait">等待中</string>
     <string name="download_state_downloading">下載中</string>
-    <string name="local_read_unavailable">暫時無法讀取本機的起始頁，請檢查下載檔案及儲存權限。</string>
+    <string name="local_read_unavailable">無法開啟起始頁，圖片可能已損壞或無權讀取。請檢查後再點「開啟已下載版本」。</string>
     <string name="open_downloaded_copy">開啟已下載版本</string>
     <string name="download_state_downloaded">已下載</string>
     <string name="download_state_failed">下載失敗</string>

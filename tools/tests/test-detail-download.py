@@ -35,6 +35,13 @@ object EhDownloadManager {
     var record: DownloadInfo? = null
     fun getDownloadInfo(id: Long) = record
 }
+class Image { var recycled=false; fun recycle(){check(!recycled); recycled=true} }
+object LocalReadTransfer {
+    const val EXTRA="local_read_transfer"
+    fun launch(info: DownloadInfo, page: Int, image: Image, start: (String) -> Unit):Boolean {
+        check(!image.recycled); start("ticket"); image.recycle();return true
+    }
+}
 class View { var isVisible = false; var isEnabled = true; val isShown get() = isVisible }
 object GalleryActivity {
     const val ACTION_EH = "reader"; const val KEY_GALLERY_INFO = "gallery"; const val KEY_PAGE = "page"
@@ -43,6 +50,8 @@ object GalleryActivity {
 class Intent(ctx: Any, val target: Class<*>) {
     var action = ""
     var page = -1
+    var transfer = ""
+    fun putExtra(key:String,value:String){ check(key==LocalReadTransfer.EXTRA);transfer=value }
     lateinit var record: DownloadInfo
     fun putExtra(key: String, info: DownloadInfo) { check(key == "gallery"); record = info }
     fun putExtra(key: String, value: Int) { check(key == "page"); page = value }
@@ -69,12 +78,12 @@ class Scene(val lifecycleScope: CoroutineScope) {
     var barrier: CompletableDeferred<Unit>? = null
     var checks = 0
     var page: Int? = 2
-    suspend fun canStartLocalRead(info: DownloadInfo, onVerified: (Int) -> Unit): Boolean {
+    suspend fun canStartLocalRead(info: DownloadInfo, onVerified: (Int, Image) -> Boolean): Boolean {
         check(EhDownloadManager.record === info)
         checks++
         barrier?.await()
         val index = page ?: return false
-        onVerified(index)
+        val image = Image(); if (!onVerified(index, image)) image.recycle(); check(image.recycled)
         return true
     }
 ''' + action + '''
@@ -91,7 +100,7 @@ class Scene(val lifecycleScope: CoroutineScope) {
                 if (eligible) {
                     val intent = started.single()
                     check(intent.action == "reader" && intent.target == GalleryActivity::class.java)
-                    check(intent.record === EhDownloadManager.record)
+                    check(intent.record === EhDownloadManager.record && intent.transfer=="ticket")
                     check(GalleryActivity.initialPage(-1, intent.page, 8, 10) == 2)
                     started.clear()
                     cancelLocalReadCheck()

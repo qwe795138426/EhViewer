@@ -62,7 +62,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.coroutines.executeAsync
 
-class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineScope {
+class SpiderQueen private constructor(val galleryInfo: GalleryInfo, localStart: Boolean) : CoroutineScope {
     override val coroutineContext = Dispatchers.IO + Job()
 
     @Volatile
@@ -238,26 +238,33 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     @Volatile
     private var resetDuringPrepare = false
 
-    private val prepareJob = launchIO { doPrepare() }
+    private val prepareJob = launchIO { doPrepare(localStart) }
 
-    private suspend fun doPrepare() {
+    private suspend fun doPrepare(localStart: Boolean) {
         ProgressFiles.await(galleryInfo.gid)
         mSpiderDen.downloadDir = SpiderDen.getGalleryDownloadDir(galleryInfo.gid)?.takeIf { it.isDirectory }
-        mSpiderInfo = readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet() ?: return
+        // The detail check and cold start are separate IO operations. A disappeared
+        // or replaced local mapping must not turn this launch into a network fetch.
+        mSpiderInfo = if (localStart) {
+            localSpiderInfo(mSpiderDen.downloadDir, galleryInfo.gid, galleryInfo.token, rejectMismatch = true)
+                ?.takeIf { it.pages > 0 } ?: return
+        } else {
+            readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet() ?: return
+        }
         mPageStateArray = IntArray(mSpiderInfo.pages)
         if (resetDuringPrepare) putStartPage(0)
-        prepareUpgrade()
+        prepareUpgrade(localStart)
         notifyGetPages(mSpiderInfo.pages)
     }
 
-    private suspend fun prepareUpgrade() {
+    private suspend fun prepareUpgrade(localStart: Boolean) {
         mOldDownloadDir = mSpiderInfo.upgradeFrom?.let { gid ->
             SpiderDen.getGalleryDownloadDir(gid)?.takeIf { it.isDirectory }
         }
         mOldDownloadDir?.findFile(SPIDER_INFO_FILENAME)?.let { oldSpiderInfoFile ->
             val oldSpiderInfo = readFromUniFile(oldSpiderInfoFile)
             if (oldSpiderInfo != null && oldSpiderInfo.gid == mSpiderInfo.upgradeFrom) {
-                if (oldSpiderInfo.pTokenMap.size != oldSpiderInfo.pages) {
+                if (!localStart && oldSpiderInfo.pTokenMap.size != oldSpiderInfo.pages) {
                     getPTokenFromMultiPageViewer(
                         oldSpiderInfo.gid,
                         oldSpiderInfo.token!!,
@@ -275,6 +282,17 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     suspend fun awaitReady(): Boolean {
         prepareJob.join()
         return isReady
+    }
+
+    // A decoded first page bypasses the worker queue. Preserve save/extension
+    // semantics without completing an unrelated active download or force retry.
+    @Synchronized
+    internal fun acceptDecodedStart(page: Int): Boolean {
+        if (page !in 0 until size || startPage.coerceIn(0, size - 1) != page) return false
+        if (mDownloadReference == 0 && mSpiderDen.mode == MODE_READ && getPageState(page) == STATE_NONE) {
+            updatePageState(page, STATE_FINISHED)
+        }
+        return true
     }
 
     suspend fun awaitStartPage(): Int {
@@ -829,9 +847,9 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             if (URL_509_PATTERN in url) throw QuotaExceededException()
         }
 
-        fun obtainSpiderQueen(galleryInfo: GalleryInfo, @Mode mode: Int): SpiderQueen {
+        fun obtainSpiderQueen(galleryInfo: GalleryInfo, @Mode mode: Int, localStart: Boolean = false): SpiderQueen {
             val gid = galleryInfo.gid
-            return (sQueenMap[gid] ?: SpiderQueen(galleryInfo).also { sQueenMap[gid] = it }).apply {
+            return (sQueenMap[gid] ?: SpiderQueen(galleryInfo, localStart).also { sQueenMap[gid] = it }).apply {
                 setMode(mode)
                 launchIO { if (awaitReady()) updateMode() }
             }

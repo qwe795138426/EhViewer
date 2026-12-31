@@ -32,6 +32,7 @@ import com.hippo.image.Image
 import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.SimpleHandler
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     GalleryProvider2(),
@@ -67,13 +68,25 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
             return limit
         }
 
+    private var localPage = -1
+    private var initialViewport = false
+    private val firstImage = AtomicReference<Image?>()
+    internal val hasLocalStart get() = localPage >= 0
+
+    internal fun setLocalStart(page: Int, image: Image) {
+        localPage = page
+        initialViewport = true
+        firstImage.set(image)
+    }
+
     override fun start() {
-        mSpiderQueen = obtainSpiderQueen(mGalleryInfo, SpiderQueen.MODE_READ)
+        mSpiderQueen = obtainSpiderQueen(mGalleryInfo, SpiderQueen.MODE_READ, hasLocalStart)
         mSpiderQueen.addOnSpiderListener(this)
     }
 
     override fun stop() {
         super.stop()
+        firstImage.getAndSet(null)?.recycle()
         mSpiderQueen.removeOnSpiderListener(this)
         mSpiderQueen.readerStopped()
         // Keep the shared queen alive for three seconds during activity recreation.
@@ -153,6 +166,10 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
                 request(index)
             }
         }
+        // Do not speculatively fetch missing neighbors on the #88 landing page.
+        // Visible pages still use normal reader policy; resume preloads after moving.
+        if (initialViewport && localPage in first..last) return
+        initialViewport = false
         val nearby = window.neighbors(size, preloadCount)
         val low = nearby.minOrNull()?.coerceAtMost(first) ?: first
         val high = nearby.maxOrNull()?.coerceAtLeast(last) ?: last
@@ -160,6 +177,12 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     }
 
     override fun onRequest(index: Int) {
+        if (index == localPage) {
+            firstImage.getAndSet(null)?.let {
+                notifyPageSucceed(index, it)
+                return
+            }
+        }
         synchronized(partial) {
             partial[index]?.let { notifyPagePercent(index, it) }
         }
@@ -171,7 +194,10 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
         mSpiderQueen.forceRequest(index)
     }
 
-    override suspend fun awaitReady(): Boolean = mSpiderQueen.awaitReady()
+    override suspend fun awaitReady(): Boolean {
+        if (!mSpiderQueen.awaitReady()) return false
+        return !hasLocalStart || mSpiderQueen.acceptDecodedStart(localPage)
+    }
 
     override val isReady: Boolean
         get() = mSpiderQueen.isReady
