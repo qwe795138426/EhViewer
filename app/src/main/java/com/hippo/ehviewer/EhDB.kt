@@ -193,6 +193,12 @@ object EhDB {
     }
 
     @Synchronized
+    internal fun localFavoriteIds(gids: Set<Long>): Set<Long> {
+        val dao = db.localFavoritesDao()
+        return gids.chunked(900).flatMapTo(hashSetOf(), dao::existingIds)
+    }
+
+    @Synchronized
     fun putLocalFavorites(galleryInfo: GalleryInfo) {
         val dao = db.localFavoritesDao()
         if (null == dao.load(galleryInfo.gid)) {
