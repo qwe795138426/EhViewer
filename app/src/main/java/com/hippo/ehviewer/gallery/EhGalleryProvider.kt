@@ -34,6 +34,13 @@ import com.hippo.yorozuya.SimpleHandler
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
+// Recheck only the two hard limits at network admission, not bandwidth or validation.
+internal fun currentPreloadLimit(): Int {
+    if (application.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) return 0
+    val connectivity = application.getSystemService(ConnectivityManager::class.java)
+    return if (connectivity?.isActiveNetworkMetered != false) 1 else Int.MAX_VALUE
+}
+
 class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     GalleryProvider2(),
     ReaderListener {
@@ -55,18 +62,22 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
             if (!smartPreload || configuredCount == 0) return configuredCount
             val now = SystemClock.elapsedRealtime()
             if (now >= refreshAt) {
-                val saving = application.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
-                val connectivity = application.getSystemService(ConnectivityManager::class.java)
-                val metered = connectivity?.isActiveNetworkMetered != false
-                val network = connectivity?.let { it.getNetworkCapabilities(it.activeNetwork) }
-                parallelPreload = !saving && !metered && network != null &&
+                val budget = currentPreloadLimit()
+                val network = if (budget > 1) {
+                    application.getSystemService(ConnectivityManager::class.java)?.let { it.getNetworkCapabilities(it.activeNetwork) }
+                } else null
+                parallelPreload = network != null &&
                     network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
                     network.linkDownstreamBandwidthKbps >= 10_000
-                limit = if (saving) 0 else if (metered) 1 else configuredCount
+                limit = minOf(budget, configuredCount)
                 refreshAt = now + 2000L
             }
             return limit
         }
+
+    internal fun setReaderVisible(visible: Boolean) {
+        if (::mSpiderQueen.isInitialized) mSpiderQueen.setReaderVisible(visible)
+    }
 
     private var localPage = -1
     private var initialViewport = false
@@ -173,7 +184,7 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
         val nearby = window.neighbors(size, preloadCount)
         val low = nearby.minOrNull()?.coerceAtMost(first) ?: first
         val high = nearby.maxOrNull()?.coerceAtLeast(last) ?: last
-        mSpiderQueen.preloadPages(nearby.filterNot(::isCached), low to high, parallelPreload)
+        mSpiderQueen.preloadPages(nearby.filterNot(::isCached), low to high, parallelPreload, nearby.firstOrNull())
     }
 
     override fun onRequest(index: Int) {

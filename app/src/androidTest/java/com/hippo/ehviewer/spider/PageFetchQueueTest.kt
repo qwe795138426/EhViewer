@@ -131,6 +131,90 @@ class PageFetchQueueTest {
         }
     }
 
+    @Test fun stoppedReaderDrainsBodiesAndResumesTheSameWindow() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(4)
+            val starts = mutableListOf<Int>()
+            val gate = CompletableDeferred<Unit>()
+            val queue = PageFetchQueue(this, 3, true, { 4 }, state::get, { _, t -> throw t }) { i, _, _, receiving ->
+                starts.add(i)
+                receiving()
+                gate.await()
+                state[i] = SpiderQueen.STATE_FINISHED
+            }
+            queue.updateRAList(listOf(1, 2, 3), 0 to 3, parallel = true)
+            yield()
+            assertEquals(listOf(1, 2), starts)
+            queue.setReaderVisible(false)
+            gate.complete(Unit)
+            queue.await(1)
+            queue.await(2)
+            yield()
+            assertEquals(listOf(1, 2), starts)
+            assertTrue((1..2).all { state[it] == SpiderQueen.STATE_FINISHED })
+            queue.setReaderVisible(true)
+            queue.await(3)
+            assertEquals(listOf(1, 2, 3), starts)
+        }
+    }
+
+    @Test fun policyAfterSlowMissDoesNotLoseForegroundPromotionOrSpin() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(4)
+            val starts = mutableListOf<Int>()
+            val gate = CompletableDeferred<Unit>()
+            var budget = Int.MAX_VALUE
+            var probes = 0
+            val queue = PageFetchQueue(this, 3, true, { 4 }, state::get, { _, t -> throw t },
+                completeLocal = { probes++; gate.await(); false },
+                preloadLimit = { budget },
+            ) { i, _, _, _ ->
+                starts.add(i)
+                state[i] = SpiderQueen.STATE_FINISHED
+            }
+            queue.updateRAList(listOf(1, 2), 0 to 2, parallel = true)
+            yield()
+            assertEquals(2, probes)
+            budget = 0
+            queue.launch(2)
+            gate.complete(Unit)
+            queue.await(1)
+            queue.await(2)
+            yield()
+            assertEquals(listOf(2), starts)
+            assertEquals(0, state[1])
+            assertTrue(probes <= 3) // At most one more check when the visible page finishes.
+            queue.launch(1)
+            queue.await(1)
+            assertEquals(listOf(2, 1), starts)
+        }
+    }
+
+    @Test fun meteredLimitAppliesBeforeFilteringCachedNeighbors() = runBlocking {
+        withTimeout(3000) {
+            val state = IntArray(4)
+            val starts = mutableListOf<Int>()
+            val queue = PageFetchQueue(this, 3, true, { 4 }, state::get, { _, t -> throw t },
+                preloadLimit = { 1 },
+            ) { i, _, _, _ ->
+                starts.add(i)
+                state[i] = SpiderQueen.STATE_FINISHED
+            }
+            queue.updateRAList(listOf(2, 3), 0 to 3, parallel = true, nearest = 1)
+            queue.await(2)
+            queue.await(3)
+            assertTrue(starts.isEmpty())
+            queue.updateRAList(listOf(2, 3), 1 to 3, parallel = true)
+            queue.await(2)
+            queue.await(3)
+            assertEquals(listOf(2), starts)
+            queue.setReaderVisible(false)
+            queue.enterDownloadMode()
+            for (i in state.indices) queue.await(i)
+            assertEquals(listOf(0, 1, 2, 3), starts.sorted())
+        }
+    }
+
     @Test fun localPageBypassesBusyTransferButForcedReloadWaits() = runBlocking {
         withTimeout(3000) {
             val state = IntArray(3)

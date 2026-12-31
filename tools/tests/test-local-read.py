@@ -198,7 +198,7 @@ class ColdReader(val galleryInfo:DownloadInfo) {
     fun SpiderInfo.saveToUniFile(file:UniFile){error("unexpected metadata write")}
     fun putStartPage(i:Int){};fun notifyGetPages(p:Int){}
     fun request(i:Int){requests++};fun cancelRequest(i:Int){}
-    fun preloadPages(list:List<Int>,span:Pair<Int,Int>,parallel:Boolean){preloads++}
+    fun preloadPages(list:List<Int>,span:Pair<Int,Int>,parallel:Boolean,nearest:Int?){preloads++}
     fun getPageState(i:Int)=mPageStateArray[i];fun updatePageState(i:Int,s:Int){mPageStateArray[i]=s}
     fun awaitReady()=this::mPageStateArray.isInitialized
     suspend fun open(local:Boolean)=withContext(Dispatchers.IO){doPrepare(local)}

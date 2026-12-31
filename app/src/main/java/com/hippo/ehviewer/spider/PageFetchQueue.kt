@@ -21,6 +21,7 @@ internal class PageFetchQueue(
     private val getPageState: (Int) -> Int,
     private val failed: (Int, Throwable) -> Unit,
     private val completeLocal: suspend (Int) -> Boolean = { false },
+    private val preloadLimit: () -> Int = { Int.MAX_VALUE },
     private val fetch: suspend (index: Int, force: Boolean, skipHath: Boolean, receiving: () -> Unit) -> Unit,
 ) {
     private val size get() = pageCount()
@@ -33,6 +34,8 @@ internal class PageFetchQueue(
     private var book: DownloadWindow? = null
     private var preloadOrder = emptyList<Int>()
     private var parallelPreload = false
+    private var readerVisible = true
+    private var nearestPage: Int? = null
     private var consecutiveFailures = 0
     private var rateLimited = false
 
@@ -85,8 +88,22 @@ internal class PageFetchQueue(
         pages
     }
 
-    fun updateRAList(list: List<Int>, cancelBounds: Pair<Int, Int>, parallel: Boolean = false) {
+    fun setReaderVisible(visible: Boolean) = synchronized(mFetcherJobMap) {
+        if (readerVisible != visible) {
+            readerVisible = visible
+            if (visible) fillPreloads()
+        }
+    }
+
+    fun updateRAList(
+        list: List<Int>,
+        cancelBounds: Pair<Int, Int>,
+        parallel: Boolean = false,
+        nearest: Int? = list.firstOrNull(),
+    ) {
         synchronized(mFetcherJobMap) {
+            // A cached first neighbor still consumes the metered window.
+            nearestPage = nearest
             parallelPreload = parallel
             preloadOrder = list
             if (book != null) return
@@ -105,7 +122,7 @@ internal class PageFetchQueue(
     }
 
     private fun fillPreloads() {
-        if (book != null || preloadOrder.isEmpty() || mFetcherJobMap.size >= slots) return
+        if (!readerVisible || book != null || preloadOrder.isEmpty() || mFetcherJobMap.size >= slots) return
         if (scope.coroutineContext[Job]?.isActive != true) return
         if (rateLimited) return
         if (smartPreload) {
@@ -147,15 +164,27 @@ internal class PageFetchQueue(
         if (force || currentJob?.isActive != true) {
             val startedAt = limitEpoch
             val startedInBook = book
+            val speculative = startedInBook == null && index !in mForegroundPages
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 currentJob?.join()
                 runCatching {
                     if (!force && completeLocal(index)) return@launch
                     mSemaphore.withPermit {
                         val owner = currentCoroutineContext()[Job]!!
+                        // A slow local miss or slot wait can outlive the viewport's policy snapshot.
+                        // Query Android on the worker, never under the queue lock.
+                        val budget = if (speculative && smartPreload) preloadLimit() else Int.MAX_VALUE
                         synchronized(mFetcherJobMap) {
                             owner.ensureActive()
                             waitingForSlot.remove(index)
+                            if (speculative && book == null && index !in mForegroundPages &&
+                                (!readerVisible || budget == 0 || budget == 1 && index != nearestPage)
+                            ) {
+                                // Retire atomically before a promotion can join this job. Its completion
+                                // must not immediately refill the same ineligible page in a loop.
+                                mFetcherJobMap.remove(index)
+                                return@launch
+                            }
                         }
                         fetch(index, force, skipHath) {
                             synchronized(mFetcherJobMap) {

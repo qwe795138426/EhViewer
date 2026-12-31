@@ -648,6 +648,17 @@ class GalleryActivity :
         EhDB.history.save(info, page, total)
     }
 
+    // Paused activities can still be visible (split screen, dialogs).
+    override fun onStart() {
+        super.onStart()
+        (mGalleryProvider as? EhGalleryProvider)?.setReaderVisible(true)
+    }
+
+    override fun onStop() {
+        (mGalleryProvider as? EhGalleryProvider)?.setReaderVisible(false)
+        super.onStop()
+    }
+
     override fun onPause() {
         mSeekBar?.cancelTracking()
         super.onPause()

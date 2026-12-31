@@ -33,6 +33,7 @@ import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.exception.QuotaExceededException
 import com.hippo.ehviewer.client.parser.GalleryDetailParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
+import com.hippo.ehviewer.gallery.currentPreloadLimit
 import com.hippo.image.Image
 import com.hippo.network.StatusCodeException
 import com.hippo.unifile.UniFile
@@ -368,8 +369,12 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, localStart: 
         if (!hasReader && isReady) mWorkerScope.readerStopped()
     }
 
-    fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>, parallel: Boolean) {
-        mWorkerScope.queue.updateRAList(pages, pair, parallel)
+    fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>, parallel: Boolean, nearest: Int?) {
+        mWorkerScope.queue.updateRAList(pages, pair, parallel, nearest)
+    }
+
+    internal fun setReaderVisible(visible: Boolean) {
+        mWorkerScope.queue.setReaderVisible(visible)
     }
 
     private fun request(index: Int, force: Boolean) {
@@ -590,6 +595,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, localStart: 
                     }
                 }
             },
+            preloadLimit = ::currentPreloadLimit,
             fetch = ::doInJob,
         )
         private val pTokenLock = Mutex()
