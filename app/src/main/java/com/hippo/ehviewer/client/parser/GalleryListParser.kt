@@ -204,9 +204,6 @@ object GalleryListParser {
             gi.posted = posted.text().trim { it <= ' ' }
             gi.favoriteSlot = parseFavoriteSlot(posted.attr("style"))
         }
-        if (gi.favoriteSlot < 0) {
-            gi.favoriteSlot = if (EhDB.containLocalFavorites(gi.gid)) -1 else -2
-        }
 
         // Rating
         val ir = JsoupUtils.getElementByClass(e, "ir")
@@ -315,6 +312,12 @@ object GalleryListParser {
                 if (null != gi) {
                     list.add(gi)
                 }
+            }
+            // Resolve local badges once per page, without overriding cloud slots or merging duplicate rows.
+            val unresolved = list.filter { it.favoriteSlot < 0 }
+            if (unresolved.isNotEmpty()) {
+                val local = EhDB.localFavoriteIds(unresolved.mapTo(linkedSetOf()) { it.gid })
+                for (gi in unresolved) gi.favoriteSlot = if (gi.gid in local) -1 else -2
             }
             if (list.isEmpty()) {
                 if (es.size < 2 || NO_UNFILTERED_TEXT != es[1].text()) {

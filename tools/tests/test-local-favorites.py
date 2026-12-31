@@ -153,6 +153,36 @@ def benchmark():
     db.close()
 
 
+def check_list_membership():
+    # Guard the parser's read path separately from editLocalFavorites writes.
+    parser = (SRC / 'client/parser/GalleryListParser.kt').read_text()
+    helper = (SRC / 'EhDB.kt').read_text().split('internal fun localFavoriteIds(')[1].split('\n    }')[0]
+    assert 'EhDB.containLocalFavorites(' not in parser and parser.count('EhDB.localFavoriteIds(') == 1
+    assert 'dao::existingIds' in helper
+    limit = int(re.search(r'gids\.chunked\((\d+)\)', helper)[1])
+    assert 0 < limit <= 900
+    contains = query('LocalFavoritesDao', 'contains')
+    existing = query('LocalFavoritesDao', 'existingIds')
+    db = fixture()
+    rows = [(3, 0), (3, -2), (2**40, -1), (4, 9), (3, -2)]
+    rows.extend((gid, -2) for gid in range(1, 1802))
+    for removed in (False, True):
+        if removed:
+            db.execute('DELETE FROM LOCAL_FAVORITES WHERE GID = 3')
+        expected = [slot if slot >= 0 else db.execute(contains, {'gid': gid}).fetchone()[0] - 2
+                    for gid, slot in rows]
+        ids = list(dict.fromkeys(gid for gid, slot in rows if slot < 0))
+        local = set()
+        for start in range(0, len(ids), limit):
+            batch = ids[start:start + limit]
+            sql = existing.replace(':ids', ','.join('?' * len(batch)))
+            local.update(gid for gid, in db.execute(sql, batch))
+        assert expected == [slot if slot >= 0 else (-1 if gid in local else -2) for gid, slot in rows]
+    db.close()
+    print('PASS: list membership DAO equivalence, duplicate and cloud rows, chunk boundaries, local edit')
+
+
 if __name__ == '__main__':
+    check_list_membership()
     check()
     benchmark()
