@@ -89,6 +89,8 @@ class PageFeedbackTest {
             val info = page.getComponent(1)
             val progress = info.getComponent(2) as GLProgressView
             val state = when {
+                // A visible label inside a hidden page is skipped by GLView.renderChild.
+                page.visibility != GLView.VISIBLE -> "hidden"
                 info.visibility == GLView.VISIBLE -> {
                     val label = text.get(info.getComponent(0))
                     when {
@@ -236,6 +238,26 @@ class PageFeedbackTest {
         provider.finish(3)
         await(3, "image")
         assertEquals(listOf(3, 3), provider.calls)
+    }
+
+    @Test fun slowHalfKeepsFeedbackAfterPartnerLoads() = runReader("paired") {
+        gallery.setDoublePageEnabled(true)
+        for ((fast, slow) in listOf(6 to 7, 11 to 10)) {
+            val start = frames.size
+            gallery.setCurrentPage(minOf(fast, slow))
+            await(fast, "spinner:${fast + 1}", start)
+            await(slow, "spinner:${slow + 1}", start)
+            provider.finish(fast)
+            await(fast, "image", start)
+            val paired = frames.size
+            provider.notifyPagePercent(slow, .37f)
+            await(slow, "progress:${slow + 1} · 37%", paired)
+            val decoding = frames.size
+            provider.notifyPagePercent(slow, 1f)
+            await(slow, "spinner:${slow + 1}", decoding)
+            provider.finish(slow)
+            await(slow, "image", decoding)
+        }
     }
 
     @Test fun silentWaitRebindAndMultipleVisiblePages() = runReader("reuse") {
