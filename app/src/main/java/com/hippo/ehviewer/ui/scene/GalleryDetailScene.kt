@@ -148,6 +148,7 @@ class GalleryDetailScene :
     DownloadInfoListener,
     OnLongClickListener {
     private var mTip: TextView? = null
+    private var mOpenDownload: View? = null
     private var mViewTransition: ViewTransition? = null
 
     // Header
@@ -466,7 +467,9 @@ class GalleryDetailScene :
         val mainView = ViewUtils.`$$`(main, R.id.scroll_view) as ScrollView
         val progressView = ViewUtils.`$$`(main, R.id.progress_view)
         mTip = ViewUtils.`$$`(main, R.id.tip) as TextView
-        mViewTransition = ViewTransition(mainView, progressView, mTip)
+        val failure = main.findViewById<View>(R.id.detail_failure)
+        mOpenDownload = failure.findViewById<View>(R.id.open_download).also { it.setOnClickListener(this) }
+        mViewTransition = ViewTransition(mainView, progressView, failure)
         val drawable = AppCompatResources.getDrawable(requireContext(), R.drawable.state_retry)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
@@ -566,6 +569,7 @@ class GalleryDetailScene :
         super.onDestroyView()
         EhDownloadManager.removeDownloadInfoListener(this)
         mTip = null
+        mOpenDownload = null
         mViewTransition = null
         mHeader = null
         mState = STATE_INIT
@@ -669,6 +673,7 @@ class GalleryDetailScene :
             return
         }
         mState = state
+        updateFailedDownload()
         mOtherActions?.isVisible = state == STATE_NORMAL
         mHeader?.findViewById<View>(R.id.detail_summary)?.isVisible = state == STATE_NORMAL
         mActionGroup?.isVisible = state == STATE_NORMAL
@@ -1023,6 +1028,10 @@ class GalleryDetailScene :
         }
         if (v == mTip) {
             if (request()) adjustViewVisibility(STATE_REFRESH, true) else showTip(R.string.error_invalid_url, LENGTH_LONG)
+            return
+        }
+        if (v === mOpenDownload) {
+            openFailedDownload()
             return
         }
         if (v === mBackAction) {
@@ -1563,6 +1572,29 @@ class GalleryDetailScene :
         }
     }
 
+    // A download badge can also mean queued or incomplete. Only offer the
+    // Downloads screen's reader route for a finished entry, and recheck on tap.
+    private fun failedDownload(): DownloadInfo? {
+        if (mState != STATE_FAILED) return null
+        val id = gid
+        if (id <= 0L) return null
+        return EhDownloadManager.getDownloadInfo(id)?.takeIf {
+            it.gid == id && it.state == DownloadInfo.STATE_FINISH
+        }
+    }
+
+    private fun updateFailedDownload() {
+        mOpenDownload?.isVisible = failedDownload() != null
+    }
+
+    private fun openFailedDownload() {
+        val info = failedDownload() ?: return updateFailedDownload()
+        val intent = Intent(requireContext(), GalleryActivity::class.java)
+        intent.action = GalleryActivity.ACTION_EH
+        intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
+        startActivity(intent)
+    }
+
     private fun updateDownloadState() {
         val context = context
         val gid = gid
@@ -1574,6 +1606,7 @@ class GalleryDetailScene :
             return
         }
         mDownloadState = downloadState
+        updateFailedDownload()
         updateDownloadText()
     }
 

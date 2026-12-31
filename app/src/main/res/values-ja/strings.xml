@@ -324,6 +324,7 @@
     <string name="download_state_none">一時停止中</string>
     <string name="download_state_wait">待機中</string>
     <string name="download_state_downloading">ダウンロード中</string>
+    <string name="open_downloaded_copy">ダウンロード済みの作品を開く</string>
     <string name="download_state_downloaded">ダウンロード済み</string>
     <string name="download_state_failed">ダウンロードエラー</string>
     <string name="download_state_failed_2">%d 件が未完成</string>

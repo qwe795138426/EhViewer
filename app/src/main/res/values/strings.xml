@@ -435,6 +435,7 @@
     <string name="download_state_none">Idle</string>
     <string name="download_state_wait">Waiting</string>
     <string name="download_state_downloading">Downloading</string>
+    <string name="open_downloaded_copy">Open downloaded copy</string>
     <string name="download_state_downloaded">Downloaded</string>
     <string name="download_state_failed">Failed</string>
     <string name="download_state_failed_2">%d incomplete</string>
