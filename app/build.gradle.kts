@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 val isRelease: Boolean
     get() = gradle.startParameter.taskNames.any { it.contains("Release") }
-val supportedAbis = arrayOf("arm64-v8a", "x86_64", "armeabi-v7a")
+val supportedAbis = arrayOf("arm64-v8a")
 
 plugins {
     alias(libs.plugins.android.application)
@@ -34,7 +34,7 @@ android {
             reset()
             if (isRelease) {
                 include(*supportedAbis)
-                isUniversalApk = true
+                isUniversalApk = false
             } else {
                 include("arm64-v8a", "x86_64", "x86")
             }
@@ -71,14 +71,11 @@ android {
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "org.moedog.ehviewer"
-        versionCode = 180037
-        versionName = "1.8.14-zh.22"
+        versionCode = 180039
+        versionName = "1.8.14-zh.24"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
         ndk {
-            if (isRelease) {
-                abiFilters.addAll(supportedAbis)
-            }
             debugSymbolLevel = "FULL"
         }
     }
