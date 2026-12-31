@@ -245,14 +245,15 @@ object EhDB {
     internal fun editLocalFavorites(rows: List<LocalFavoriteInfo>, add: Boolean, cloudSlot: Int? = null) {
         history.drain()
         db.runInTransaction {
-            for (row in rows) {
-                if (add) putLocalFavorites(row) else removeLocalFavorites(row.gid)
-                val previous = db.historyDao().load(row.gid) ?: continue
-                val slot = cloudSlot ?: previous.favoriteSlot.takeIf { it >= 0 } ?: if (add) -1 else -2
-                if (slot != previous.favoriteSlot) {
-                    previous.favoriteSlot = slot
-                    db.historyDao().update(previous)
+            val slot = cloudSlot ?: if (add) -1 else -2
+            rows.chunked(900).forEach { batch ->
+                val gids = batch.map { it.gid }
+                if (add) {
+                    for (row in batch) putLocalFavorites(row)
+                } else {
+                    db.localFavoritesDao().deleteByGids(gids)
                 }
+                db.historyDao().setLocalFavoriteSlot(gids, slot, preserveCloud = cloudSlot == null)
             }
         }
     }
