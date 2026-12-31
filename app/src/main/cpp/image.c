@@ -137,7 +137,15 @@ Java_com_hippo_ehviewer_jni_ImageKt_nativeTexImage(JNIEnv *env, jclass clazz, jo
     copy_pixels(pixels, info.width, info.height, offset_x, offset_y, tile_buffer, width, height, 0, 0, width, height, stride);
     AndroidBitmap_unlockPixels(env, bitmap);
     if (init) {
-        glTexImage2D(GL_TEXTURE_2D, 0, is_f16 ? GL_RGBA16F : GL_RGBA8, width, height, 0, GL_RGBA,
+        GLint internal_format = is_f16 ? GL_RGBA16F : GL_RGBA8;
+        if (info.format == ANDROID_BITMAP_FORMAT_RGBA_8888) {
+            // ES 2.0 requires internalformat == format. Check the current context, not the EGL request.
+            static const char es2[] = "OpenGL ES 2.0";
+            const char *version = (const char *) glGetString(GL_VERSION);
+            if (version != NULL && strncmp(version, es2, sizeof(es2) - 1) == 0)
+                internal_format = GL_RGBA;
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, internal_format, width, height, 0, GL_RGBA,
                      is_f16 ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, tile_buffer);
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA,
