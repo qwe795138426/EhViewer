@@ -23,7 +23,8 @@
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="48dp">
+            android:layout_height="48dp"
+            android:background="@drawable/browse_field">
 
             <TextView
                 android:id="@+id/search_title"
@@ -32,7 +33,8 @@
                 android:background="?selectableItemBackground"
                 android:gravity="center_vertical"
                 android:maxLines="1"
-                android:paddingHorizontal="48dp"
+                android:paddingLeft="48dp"
+                android:paddingRight="48dp"
                 android:singleLine="true"
                 android:textColor="@color/gallery_title"
                 android:fontFamily="sans-serif-medium"
@@ -77,12 +79,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
-                android:layout_marginHorizontal="48dp"
+                android:layout_marginLeft="48dp"
+                android:layout_marginRight="48dp"
                 android:background="@null"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:textColor="@color/gallery_title"
-                android:textColorHint="@color/gallery_meta"
+                android:textColorHint="?attr/galleryMetaColor"
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textSize="@dimen/text_little_small"
@@ -96,7 +99,7 @@
             android:id="@+id/active_filters"
             android:layout_width="match_parent"
             android:layout_height="@dimen/filter_summary_height"
-            android:background="@color/action_tone"
+            android:background="?attr/galleryActionToneColor"
             android:visibility="gone">
 
             <TextView

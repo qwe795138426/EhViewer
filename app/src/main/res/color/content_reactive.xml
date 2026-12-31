@@ -18,6 +18,6 @@
 
     <item android:color="@color/content_activated" android:state_checked="true" />
     <item android:color="@color/content_activated" android:state_activated="true" />
-    <item android:color="@color/content" />
+    <item android:color="@color/colorBackground" />
 
 </selector>

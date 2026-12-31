@@ -17,7 +17,8 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/card"
-    style="@style/CardView.Normal"
+    style="@style/CardView.Reactive"
+    app:checkedIconGravity="TOP_END"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="@dimen/book_gutter"
@@ -35,6 +36,7 @@
             android:layout_height="wrap_content"
             android:foreground="@drawable/tile_background"
             android:scaleType="centerCrop"
+            app:shapeAppearanceOverlay="@style/GalleryCoverShape"
             app:retryType="click" />
 
         <include layout="@layout/reading_mark" />
@@ -45,11 +47,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@id/thumb"
-            android:layout_marginHorizontal="8dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginStart="@dimen/caption_inset"
+            android:layout_marginEnd="@dimen/caption_inset"
+            android:layout_marginTop="7dp"
             android:fontFamily="sans-serif-medium"
             android:includeFontPadding="false"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/uploader"
@@ -57,7 +60,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@id/title"
-            android:layout_marginHorizontal="8dp"
+            android:layout_marginStart="@dimen/caption_inset"
+            android:layout_marginEnd="@dimen/caption_inset"
             android:layout_marginTop="3dp" />
 
         <TextView
@@ -66,7 +70,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@id/uploader"
-            android:layout_marginHorizontal="8dp"
+            android:layout_marginStart="@dimen/caption_inset"
+            android:layout_marginEnd="@dimen/caption_inset"
             android:layout_marginTop="3dp" />
 
         <com.hippo.ehviewer.widget.SimpleRatingView
@@ -77,7 +82,7 @@
             android:layout_alignParentStart="true"
             android:layout_toStartOf="@+id/pages"
             android:layout_alignWithParentIfMissing="true"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="@dimen/caption_inset"
             android:layout_marginEnd="4dp"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="6dp" />
@@ -90,7 +95,7 @@
             android:layout_alignParentEnd="true"
             android:layout_below="@id/category"
             android:fontFamily="sans-serif-medium"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="@dimen/caption_inset"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="6dp" />
 

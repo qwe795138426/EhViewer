@@ -3,7 +3,7 @@
     android:insetTop="8dp"
     android:insetBottom="8dp">
     <ripple android:color="@color/surface_ripple">
-        <item>
+        <item android:id="@android:id/mask">
             <shape>
                 <solid android:color="@android:color/white" />
                 <corners android:radius="8dp" />

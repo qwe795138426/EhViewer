@@ -34,11 +34,6 @@ internal fun TextView.bindCategoryBadge(category: Int) {
 }
 
 internal fun TextView.bindDetailCategory(category: Int) {
-    text = EhUtils.getCategory(category)
-    // The detail chip has a white background in every theme.
-    var ink = EhUtils.getCategoryColor(category)
-    while (ColorUtils.calculateContrast(ink, Color.WHITE) < 6.5) {
-        ink = ColorUtils.blendARGB(ink, Color.BLACK, .12f)
-    }
-    setTextColor(ink)
+    // Use the same swatch as the shelf. Text contrast comes from the current theme.
+    bindCategoryBadge(category)
 }

@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="detail_side_inset">64dp</dimen>
+    <dimen name="gallery_detail_thumb_width">208dp</dimen>
+    <dimen name="gallery_detail_thumb_height">312dp</dimen>
+</resources>

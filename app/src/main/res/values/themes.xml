@@ -42,6 +42,7 @@
         <item name="galleryCategoryColor">@color/gallery_category</item>
         <item name="gallerySurfaceEdgeColor">@color/surface_edge</item>
         <item name="galleryActionToneColor">@color/action_tone</item>
+        <item name="galleryFieldColor">@color/gallery_field</item>
         <item name="widgetColorThemePrimary">@color/colorPrimary</item>
         <item name="widgetColorThemeAccent">@color/colorAccent</item>
         <item name="progressColor">@color/progress</item>
@@ -91,6 +92,7 @@
         <item name="galleryCategoryColor">@color/gallery_category</item>
         <item name="gallerySurfaceEdgeColor">@color/surface_edge</item>
         <item name="galleryActionToneColor">@color/action_tone</item>
+        <item name="galleryFieldColor">@color/gallery_field</item>
         <item name="widgetColorThemePrimary">@color/widget</item>
         <item name="widgetColorThemeAccent">@color/action_ink</item>
         <item name="progressColor">@color/progress</item>
@@ -132,6 +134,7 @@
         <item name="drawableColorThemePrimary">@color/primary_drawable_black</item>
         <item name="contentColorPrimary">@color/content_black</item>
         <item name="contentColorReactive">@color/content_reactive_black</item>
+        <item name="galleryFieldColor">@color/gallery_field_black</item>
         <item name="galleryMetaColor">@color/gallery_meta_black</item>
         <item name="galleryCategoryColor">@color/gallery_category_black</item>
         <item name="gallerySurfaceEdgeColor">@color/gallery_surface_edge_black</item>

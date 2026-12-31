@@ -32,17 +32,19 @@
     <color name="primary_text_disabled_material_black">#4dffffff</color>
 
     <color name="content">#fff</color>
-    <color name="gallery_title">@color/grey_900</color>
-    <color name="gallery_category">#004A42</color>
-    <color name="gallery_meta">#374340</color>
-    <color name="gallery_star">#814700</color>
+    <color name="gallery_title">#1B2527</color>
+    <color name="gallery_field">#EBEFED</color>
+    <color name="gallery_field_black">#191919</color>
+    <color name="gallery_category">#27564F</color>
+    <color name="gallery_meta">#495657</color>
+    <color name="gallery_star">#88602E</color>
     <color name="choice_selected">@color/action_fill</color>
     <color name="content_black">@color/grey_925</color>
 
     <color name="content_activated">@color/action_tone</color>
     <color name="content_activated_black">#143633</color>
-    <color name="gallery_meta_black">#D8D8D8</color>
-    <color name="gallery_category_black">#E3E3E3</color>
+    <color name="gallery_meta_black">#BDBDBD</color>
+    <color name="gallery_category_black">#DFDFDF</color>
     <color name="gallery_surface_edge_black">#424242</color>
     <color name="gallery_action_tone_black">#292929</color>
 
@@ -137,5 +139,5 @@
 
     <!--Shortcut background-->
     <color name="shortcut_bg">#F5F5F5</color>
-    <color name="colorBackground">#F3F7F6</color>
+    <color name="colorBackground">#FAFAF8</color>
 </resources>

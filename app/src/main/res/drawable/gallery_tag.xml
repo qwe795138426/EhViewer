@@ -1,0 +1,11 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/surface_ripple">
+    <item>
+        <inset android:insetTop="6dp" android:insetBottom="6dp">
+            <shape>
+                <solid android:color="?attr/galleryFieldColor" />
+                <corners android:radius="@dimen/surface_radius" />
+            </shape>
+        </inset>
+    </item>
+</ripple>

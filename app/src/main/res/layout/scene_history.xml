@@ -25,7 +25,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:background="@drawable/browse_field"
-        android:layout_marginHorizontal="8dp"
+        android:layout_marginStart="@dimen/history_search_inset"
+        android:layout_marginEnd="@dimen/history_search_inset"
         android:paddingStart="14dp">
 
         <EditText
@@ -41,7 +42,9 @@
             android:imeOptions="actionDone"
             android:inputType="text"
             android:singleLine="true"
-            android:textSize="15sp" />
+            android:textColor="@color/gallery_title"
+            android:textColorHint="?attr/galleryMetaColor"
+            android:textSize="16sp" />
 
         <ImageButton
             android:id="@+id/history_clear_query"
@@ -60,7 +63,8 @@
         android:background="?android:attr/colorBackground"
         app:tabIndicatorColor="@color/action_ink"
         app:tabSelectedTextColor="@color/action_ink"
-        app:tabTextColor="@color/gallery_meta"
+        app:tabIndicatorFullWidth="false"
+        app:tabTextColor="?attr/galleryMetaColor"
         app:tabMode="auto"
         app:tabMinWidth="64dp"
         app:tabPaddingStart="10dp"
@@ -80,7 +84,8 @@
             android:id="@+id/recycler_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingHorizontal="@dimen/gallery_content_margin_h"
+            android:paddingStart="@dimen/gallery_content_margin_h"
+            android:paddingEnd="@dimen/gallery_content_margin_h"
             android:paddingVertical="@dimen/gallery_content_margin_v"
             app:fitsSystemWindowsInsets="bottom" />
 

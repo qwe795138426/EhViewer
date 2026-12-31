@@ -28,7 +28,7 @@
     <dimen name="text_super_small">12sp</dimen>
 
     <!-- RatingView -->
-    <dimen name="rating_size">16dp</dimen>
+    <dimen name="rating_size">14dp</dimen>
     <dimen name="rating_interval">1dp</dimen>
 
     <!-- 4dp - 4dp, 4dp for card padding -->
@@ -45,8 +45,12 @@
     <!-- 8dp - 4dp, 4dp for card padding -->
     <dimen name="gallery_grid_margin_v">4dp</dimen>
 
-    <!-- 8dp - 4dp, 4dp for card padding -->
+    <!-- Keep the cover and the interactive silhouette on the same radius. -->
     <dimen name="surface_radius">8dp</dimen>
+    <dimen name="search_radius">16dp</dimen>
+    <dimen name="cover_text_gap">12dp</dimen>
+    <dimen name="caption_inset">3dp</dimen>
+    <dimen name="detail_side_inset">0dp</dimen>
     <dimen name="book_gutter">3dp</dimen>
     <dimen name="category_dot">5dp</dimen>
     <dimen name="gallery_search_bar_margin_h">7dp</dimen>
@@ -107,8 +111,8 @@
 
     <dimen name="corner_fab_margin">16dp</dimen>
 
-    <dimen name="gallery_detail_thumb_width">128dp</dimen>
-    <dimen name="gallery_detail_thumb_height">192dp</dimen>
+    <dimen name="gallery_detail_thumb_width">104dp</dimen>
+    <dimen name="gallery_detail_thumb_height">156dp</dimen>
 
     <dimen name="gallery_widget_margin_h">12dp</dimen>
     <dimen name="gallery_widget_margin_v">12dp</dimen>
@@ -123,6 +127,8 @@
     <!-- Custom preference -->
 
     <!-- Gallery -->
+    <!-- History keeps the full column count across widths: content margin + book gutter. -->
+    <dimen name="history_search_inset">7dp</dimen>
     <dimen name="gallery_content_margin_h">4dp</dimen>
     <dimen name="gallery_content_margin_v">4dp</dimen>
     <dimen name="gallery_page_min_height">365dp</dimen>

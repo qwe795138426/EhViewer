@@ -25,10 +25,11 @@
     <color name="action_tone">#16483F</color>
     <color name="surface_edge">#3C4946</color>
     <color name="surface_ripple">#22A0F4DF</color>
-    <color name="gallery_title">@android:color/white</color>
-    <color name="gallery_category">#A6F4E4</color>
-    <color name="gallery_meta">#DBE6E3</color>
-    <color name="gallery_star">#FFD180</color>
+    <color name="gallery_title">#F1F4F3</color>
+    <color name="gallery_field">#272D2F</color>
+    <color name="gallery_category">#A5D8CE</color>
+    <color name="gallery_meta">#B8C2C2</color>
+    <color name="gallery_star">#E4C48B</color>
     <color name="content_activated">@color/action_tone</color>
     <color name="widget">@color/grey_700</color>
     <color name="progress">@color/action_ink</color>
@@ -48,5 +49,5 @@
     <color name="lock_pattern_view_regular_color">#8affffff</color>
 
     <!--Shortcut background-->
-    <color name="colorBackground">#161D1C</color>
+    <color name="colorBackground">#15191A</color>
 </resources>

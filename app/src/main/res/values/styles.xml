@@ -75,6 +75,15 @@
         <item name="android:textColor">?android:attr/textColorSecondary</item>
     </style>
 
+    <style name="GalleryCoverShape">
+        <item name="cornerSize">@dimen/surface_radius</item>
+    </style>
+
+    <style name="GalleryRowTitle" parent="CardTitle">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
     <style name="GalleryMeta" parent="CardMessage">
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">?attr/galleryMetaColor</item>
@@ -172,8 +181,9 @@
     </style>
 
     <style name="CardView.Search" parent="CardView.Normal">
-        <item name="cardElevation">1dp</item>
-        <item name="cardCornerRadius">12dp</item>
+        <item name="cardBackgroundColor">?android:attr/colorBackground</item>
+        <item name="cardCornerRadius">@dimen/search_radius</item>
+        <item name="strokeWidth">0dp</item>
     </style>
 
     <style name="TextAppearance.PageTitle" parent="TextAppearance.AppCompat.Title">
@@ -184,6 +194,11 @@
 
     <style name="CardView.Reactive" parent="CardView.Normal">
         <item name="cardBackgroundColor">?attr/contentColorReactive</item>
+        <item name="checkedIcon">@drawable/gallery_selected</item>
+        <item name="checkedIconTint">@null</item>
+        <item name="checkedIconSize">24dp</item>
+        <item name="checkedIconMargin">5dp</item>
+        <item name="checkedIconGravity">BOTTOM_START</item>
         <item name="strokeWidth">0dp</item>
     </style>
 

@@ -22,7 +22,7 @@
     android:minHeight="48dp"
     android:minWidth="48dp"
     android:gravity="center"
-    android:background="@drawable/tag_surface"
+    android:background="@drawable/gallery_tag"
     android:paddingHorizontal="8dp"
     android:paddingVertical="4dp"
-    android:textColor="@color/action_ink" />
+    android:textColor="?attr/galleryCategoryColor" />

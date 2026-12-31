@@ -1,13 +1,17 @@
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/surface_ripple">
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/surface_ripple">
     <item>
         <selector>
             <item android:state_selected="true">
-                <inset android:insetTop="7dp" android:insetBottom="7dp">
-                    <shape>
-                        <corners android:radius="10dp" />
-                        <solid android:color="@color/action_tone" />
-                    </shape>
-                </inset>
+                <layer-list>
+                    <item android:width="24dp" android:height="3dp"
+                        android:gravity="bottom|center_horizontal" android:bottom="4dp">
+                        <shape>
+                            <corners android:radius="2dp" />
+                            <solid android:color="@color/action_ink" />
+                        </shape>
+                    </item>
+                </layer-list>
             </item>
             <item android:drawable="@android:color/transparent" />
         </selector>

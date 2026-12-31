@@ -39,6 +39,7 @@
                 android:id="@+id/thumb"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                app:shapeAppearanceOverlay="@style/GalleryCoverShape"
                 app:alwaysCutAndScale="true"
                 app:retryType="click" />
 
@@ -50,17 +51,16 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="6dp">
+            android:paddingStart="@dimen/cover_text_gap"
+            android:paddingEnd="4dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/title"
-                style="@style/CardTitle"
+                style="@style/GalleryRowTitle"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:textSize="15sp" />
+                android:layout_height="wrap_content" />
 
             <TextView
                 android:id="@+id/uploader"

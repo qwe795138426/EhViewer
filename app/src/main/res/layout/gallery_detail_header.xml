@@ -20,7 +20,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
     android:paddingTop="8dp">
 
     <LinearLayout
@@ -32,90 +33,22 @@
 
         <com.hippo.widget.LoadImageView
             android:id="@+id/thumb"
-            android:layout_width="104dp"
-            android:layout_height="156dp"
-            android:background="?attr/contentColorPrimary"
+            android:layout_width="@dimen/gallery_detail_thumb_width"
+            android:layout_height="@dimen/gallery_detail_thumb_height"
+            android:background="?attr/galleryFieldColor"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
-            app:shapeAppearanceOverlay="@style/DetailCoverShape" />
+            app:shapeAppearanceOverlay="@style/GalleryCoverShape" />
 
-        <LinearLayout
+        <include
+            layout="@layout/gallery_detail_credits"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="5"
-                android:textColor="@color/gallery_title"
-                android:textSize="19sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/artist_credit"
-                style="@style/DetailCredit"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/action_ink"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/uploader"
-                style="@style/DetailCredit" />
-
-            <TextView
-                android:id="@+id/category"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/detail_category"
-                android:focusable="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:minHeight="48dp"
-                android:minWidth="48dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:textAllCaps="true"
-                android:textColor="@color/action_fill"
-                android:textSize="13sp" />
-        </LinearLayout>
+            android:layout_weight="1" />
     </LinearLayout>
 
     <include layout="@layout/gallery_detail_info" />
 
-    <LinearLayout
-        android:id="@+id/action_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:baselineAligned="false">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/read"
-            style="@style/DetailButton"
-            android:layout_weight="1.25"
-            android:text="@string/read"
-            android:textColor="@android:color/white"
-            app:backgroundTint="@color/action_fill"
-            app:icon="@drawable/v_book_open_x24"
-            app:iconTint="@android:color/white" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/download"
-            style="@style/DetailButton"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:text="@string/download"
-            android:textColor="@color/action_ink"
-            android:textSize="14sp"
-            app:backgroundTint="?attr/galleryActionToneColor"
-            app:icon="@drawable/v_download_x24"
-            app:iconTint="@color/action_ink" />
-    </LinearLayout>
+    <include layout="@layout/gallery_detail_primary" />
 </LinearLayout>

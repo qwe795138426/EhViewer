@@ -37,8 +37,10 @@
             style="@style/CardView.Search"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="@dimen/gallery_search_bar_margin_h"
-            android:layout_marginVertical="@dimen/gallery_search_bar_margin_v"
+            android:layout_marginStart="@dimen/gallery_search_bar_margin_h"
+            android:layout_marginEnd="@dimen/gallery_search_bar_margin_h"
+            android:layout_marginTop="@dimen/gallery_search_bar_margin_v"
+            android:layout_marginBottom="@dimen/gallery_search_bar_margin_v"
             app:layout_fitsSystemWindowsInsets="top|bottom" />
 
         <include layout="@layout/page_tools" />

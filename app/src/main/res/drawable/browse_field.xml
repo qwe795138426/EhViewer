@@ -1,5 +1,4 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="?attr/contentColorPrimary" />
-    <stroke android:width="1dp" android:color="@color/surface_edge" />
-    <corners android:radius="12dp" />
+    <solid android:color="?attr/galleryFieldColor" />
+    <corners android:radius="@dimen/search_radius" />
 </shape>

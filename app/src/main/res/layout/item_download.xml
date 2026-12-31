@@ -14,6 +14,8 @@
   ~ limitations under the License.
   -->
 
+
+
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/CardView.Reactive"
@@ -24,157 +26,163 @@
     android:clickable="true"
     android:focusable="true">
 
-    <RelativeLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical">
 
         <com.hippo.ehviewer.widget.ResizeableFixedThumb
             android:id="@+id/thumb"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:contentDescription="@string/gallery_info"
             android:focusable="true"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
             app:alwaysCutAndScale="true"
-            app:retryType="longClick" />
-
-        <TextView
-            android:id="@+id/title"
-            style="@style/CardTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentTop="true"
-            android:layout_marginHorizontal="8dp"
-            android:layout_marginTop="4dp"
-            android:layout_toRightOf="@id/thumb" />
-
-        <TextView
-            android:id="@+id/uploader"
-            style="@style/GalleryMeta"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/title"
-            android:layout_alignLeft="@id/title"
-            android:layout_marginTop="2dp" />
+            app:retryType="longClick"
+            app:shapeAppearanceOverlay="@style/GalleryCoverShape" />
 
         <LinearLayout
-            android:id="@+id/download_meta"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_below="@id/uploader"
-            android:layout_alignLeft="@id/title"
-            android:layout_marginTop="2dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <com.hippo.ehviewer.widget.SimpleRatingView
-                android:id="@+id/rating"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
+            android:layout_marginStart="@dimen/cover_text_gap"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingTop="4dp">
 
             <TextView
-                android:id="@+id/state"
-                style="@style/GalleryMeta"
-                android:layout_width="wrap_content"
+                android:id="@+id/title"
+                style="@style/GalleryRowTitle"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="8dp"
-                android:maxWidth="116dp"
-                android:singleLine="false"
-                android:maxLines="2"
-                android:textColor="?attr/galleryCategoryColor" />
+                android:paddingEnd="4dp" />
+
+            <TextView
+                android:id="@+id/uploader"
+                style="@style/GalleryMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/category"
+                style="@style/GalleryCategory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <ProgressBar
+                android:id="@+id/progress_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="4dp"
+                android:indeterminate="false"
+                android:progressTint="@color/action_ink"
+                android:visibility="gone" />
+
+            <com.hippo.ehviewer.widget.DownloadFooter
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:gravity="end|center_vertical">
+
+                <LinearLayout
+                    android:id="@+id/download_meta"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp">
+
+                    <com.hippo.ehviewer.widget.SimpleRatingView
+                        android:id="@+id/rating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/state"
+                        style="@style/GalleryMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="2"
+                        android:singleLine="false"
+                        android:textColor="?attr/galleryCategoryColor" />
+
+                    <TextView
+                        android:id="@+id/percent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/gallery_title"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/speed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="?attr/galleryMetaColor"
+                        android:textSize="@dimen/text_super_small"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <FrameLayout
+                        android:id="@+id/reorder_box"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/move"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:contentDescription="@string/download_reorder"
+                            android:focusable="true"
+                            android:padding="12dp"
+                            app:srcCompat="@drawable/ic_baseline_reorder_24"
+                            app:tint="?attr/galleryMetaColor" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/actions"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/start"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="?selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="@string/download_begin_item"
+                            android:focusable="true"
+                            android:padding="12dp"
+                            app:srcCompat="@drawable/v_play_x24"
+                            app:tint="@color/action_ink" />
+
+                        <ImageView
+                            android:id="@+id/stop"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="?selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="@string/download_stop_item"
+                            android:focusable="true"
+                            android:padding="12dp"
+                            app:srcCompat="@drawable/v_pause_x24"
+                            app:tint="@color/action_ink" />
+                    </FrameLayout>
+                </LinearLayout>
+            </com.hippo.ehviewer.widget.DownloadFooter>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/category"
-            style="@style/GalleryCategory"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignLeft="@id/title"
-            android:layout_below="@id/download_meta"
-            android:layout_marginTop="8dp"
-            android:paddingVertical="2dp" />
-
-        <FrameLayout
-            android:id="@+id/actions"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/download_meta"
-            android:layout_alignParentRight="true"
-            android:paddingRight="2dp">
-
-            <ImageView
-                android:id="@+id/start"
-                android:contentDescription="@string/download_begin_item"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="8dp"
-                app:srcCompat="@drawable/v_play_x24" />
-
-            <ImageView
-                android:id="@+id/stop"
-                android:contentDescription="@string/download_stop_item"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="8dp"
-                app:srcCompat="@drawable/v_pause_x24" />
-
-        </FrameLayout>
-
-        <FrameLayout
-            android:id="@+id/reorder_box"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignBottom="@id/actions"
-            android:layout_toLeftOf="@id/actions">
-
-            <ImageView
-                android:id="@+id/move"
-                android:contentDescription="@string/download_reorder"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:focusable="true"
-                android:padding="8dp"
-                app:srcCompat="@drawable/ic_baseline_reorder_24" />
-
-        </FrameLayout>
-
-        <ProgressBar
-            android:id="@+id/progress_bar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/speed"
-            android:layout_toLeftOf="@id/reorder_box"
-            android:layout_alignLeft="@id/title"
-            android:layout_marginRight="8dp"
-            android:indeterminate="false" />
-
-        <TextView
-            android:id="@+id/percent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/title"
-            android:layout_toLeftOf="@id/reorder_box"
-            android:textColor="?attr/galleryMetaColor"
-            android:layout_alignLeft="@id/title"
-            android:textSize="@dimen/text_super_small" />
-
-        <TextView
-            android:id="@+id/speed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/percent"
-            android:layout_alignLeft="@id/title"
-            android:textColor="?attr/galleryMetaColor"
-            android:layout_toLeftOf="@id/reorder_box"
-            android:layout_marginRight="8dp"
-            android:textSize="@dimen/text_super_small" />
-
-    </RelativeLayout>
+    </LinearLayout>
 </com.google.android.material.card.MaterialCardView>
