@@ -72,7 +72,12 @@ object ProgressFiles {
     var next: () -> Unit = {}
     suspend fun await(gid:Long) { val block=next; next={}; block() }
 }
-object SpiderQueen { const val MODE_READ=0; const val SPIDER_INFO_FILENAME=".ehviewer" }
+object SpiderQueen {
+    const val MODE_READ=0; const val SPIDER_INFO_FILENAME=".ehviewer"
+    data class Active(val galleryInfo:DownloadInfo, val startPage:Int, val size:Int=3, val isReady:Boolean=true)
+    val sQueenMap=mutableMapOf<Long,Active>()
+''' + part(queen, '        internal fun acceptsLocalStart(', '        // Called from the detail page.') + r'''
+}
 object Settings { var downloadLocation:UniFile?=null }
 val caller=Thread.currentThread()
 suspend fun <T> withIOContext(block:suspend CoroutineScope.()->T) = withContext(Dispatchers.IO, block)
@@ -117,13 +122,34 @@ fun main(args:Array<String>) = runBlocking {
     records[gid]=row; names[gid]=dir.name
     val meta=File(dir,".ehviewer"); val page=File(dir,"00000002.jpeg")
     val good=cbor.encodeToByteArray(SpiderInfo(gid,token,3,startPage=1))
-    suspend fun expect(allowed:Boolean) {
-        check(canStartLocalRead(row)==allowed)
+    suspend fun expect(allowed:Boolean, expectedPage:Int=1) {
+        var verified:Int?=null
+        check(canStartLocalRead(row) { check(Thread.currentThread() === caller && verified == null); verified=it } == allowed)
+        check(verified == if (allowed) expectedPage else null)
         check(sCache.live==0 && spiderInfoCache.live==0)
     }
     expect(false) // imported record alone
     page.writeBytes(byteArrayOf(1,2)); expect(false) // no metadata -> ordinary reader would fetch details
     meta.writeBytes(good); expect(true)
+    check(canStartLocalRead(row)) // Boolean-only callers retain their existing contract.
+    val active=SpiderQueen.Active(row,1)
+    SpiderQueen.sQueenMap[gid]=active; expect(true)
+    for (other in listOf(active.copy(startPage=0),active.copy(size=0),active.copy(isReady=false),
+            active.copy(galleryInfo=DownloadInfo(gid,"other",3)))) {
+        SpiderQueen.sQueenMap[gid]=other; expect(false)
+    }
+    SpiderQueen.sQueenMap.clear()
+    // Simulate a reset while local storage is busy. The probed page must not be reused.
+    ProgressFiles.next={ ProgressFiles.next={ meta.writeBytes(cbor.encodeToByteArray(SpiderInfo(gid,token,3,startPage=0))) } }
+    expect(false)
+    ProgressFiles.next={ ProgressFiles.next={ meta.delete() } }
+    val first=File(dir,"00000001.jpg"); first.writeBytes(byteArrayOf(6))
+    expect(false); check(!meta.exists())
+    meta.writeBytes(cbor.encodeToByteArray(SpiderInfo(gid,token,3,startPage=-1))); expect(true,0)
+    val last=File(dir,"00000003.jpg"); last.writeBytes(byteArrayOf(7))
+    meta.writeBytes(cbor.encodeToByteArray(SpiderInfo(gid,token,3,startPage=9))); expect(true,2)
+    meta.writeBytes(good)
+    println("PASS #88: verified index, lower/upper clamp, progress reset, lost metadata, active reader conflict, callback on caller thread")
     for (state in listOf(-1,0,1,2,4)) { row.state=state; expect(false) }; row.state=3
     names[gid]="../book"; expect(false); names[gid]=dir.name
     meta.writeText("VERSION2\n1\n$gid\n$token\n0\n1\n1\n3\n"); expect(true)

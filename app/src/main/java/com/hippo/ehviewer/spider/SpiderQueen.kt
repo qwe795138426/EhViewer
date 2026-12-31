@@ -783,6 +783,13 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
         private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
 
+        // A reader opened by gid may reuse an active queen instead of loading the saved progress.
+        internal fun acceptsLocalStart(gid: Long, token: String?, page: Int): Boolean {
+            val queen = sQueenMap[gid] ?: return true
+            return queen.isReady && queen.galleryInfo.token == token && queen.size > 0 &&
+                queen.startPage.coerceIn(0, queen.size - 1) == page
+        }
+
         // Called from the detail page. Never fetch previews just to label the Read button.
         suspend fun localStartPage(info: GalleryInfo): Int {
             sQueenMap[info.gid]?.takeIf { it.isReady && it.galleryInfo.token == info.token }?.let { return it.startPage }

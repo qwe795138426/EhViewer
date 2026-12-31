@@ -324,6 +324,7 @@
     <string name="download_state_none">一時停止中</string>
     <string name="download_state_wait">待機中</string>
     <string name="download_state_downloading">ダウンロード中</string>
+    <string name="local_read_unavailable">開始ページを端末から読み込めません。ダウンロードしたファイルとストレージ権限を確認してください。</string>
     <string name="open_downloaded_copy">ダウンロード済みの作品を開く</string>
     <string name="download_state_downloaded">ダウンロード済み</string>
     <string name="download_state_failed">ダウンロードエラー</string>

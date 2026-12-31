@@ -109,7 +109,11 @@ import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.GET_FULL_HASH
 import kotlinx.coroutines.launch
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
+import com.hippo.ehviewer.spider.canStartLocalRead
 import com.hippo.ehviewer.spider.saveToUniFile
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import com.hippo.ehviewer.ui.CommonOperations
 import com.hippo.ehviewer.ui.GalleryActivity
 import com.hippo.ehviewer.widget.GalleryRatingBar
@@ -342,6 +346,11 @@ class GalleryDetailScene :
         updateReadAction()
     }
 
+    override fun onPause() {
+        cancelLocalReadCheck()
+        super.onPause()
+    }
+
     private fun updateReadAction() {
         mRead ?: return
         galleryInfo?.let { info ->
@@ -566,6 +575,7 @@ class GalleryDetailScene :
     }
 
     override fun onDestroyView() {
+        cancelLocalReadCheck()
         super.onDestroyView()
         EhDownloadManager.removeDownloadInfoListener(this)
         mTip = null
@@ -672,6 +682,7 @@ class GalleryDetailScene :
         if (state == mState || mViewTransition == null || mViewTransition2 == null) {
             return
         }
+        cancelLocalReadCheck()
         mState = state
         updateFailedDownload()
         mOtherActions?.isVisible = state == STATE_NORMAL
@@ -1587,12 +1598,60 @@ class GalleryDetailScene :
         mOpenDownload?.isVisible = failedDownload() != null
     }
 
+    private var localReadCheck: Job? = null
+
+    private fun cancelLocalReadCheck() {
+        localReadCheck?.cancel()
+        localReadCheck = null
+        mOpenDownload?.isEnabled = true
+    }
+
+    private fun isCurrentFailure(button: View): Boolean {
+        val host = mainActivity ?: return false
+        // The stage updates its stack before the detach transaction reaches onPause.
+        return isResumed && !isStateSaved && !host.isFinishing && host.sceneCount > 0 &&
+            stackIndex == host.sceneCount - 1 && mState == STATE_FAILED &&
+            mOpenDownload === button && button.isShown
+    }
+
     private fun openFailedDownload() {
+        val button = mOpenDownload ?: return
+        if (!button.isEnabled || !isCurrentFailure(button)) return
         val info = failedDownload() ?: return updateFailedDownload()
-        val intent = Intent(requireContext(), GalleryActivity::class.java)
-        intent.action = GalleryActivity.ACTION_EH
-        intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
-        startActivity(intent)
+        val id = gid
+        val token = info.token
+        val check = viewLifecycleOwner.lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            var launched = false
+            try {
+                var page = -1
+                val readable = canStartLocalRead(info) { page = it }
+                if (!isActive || !isCurrentFailure(button) || gid != id ||
+                    failedDownload() !== info || info.token != token
+                ) return@launch
+                if (!readable || page < 0) {
+                    showTip(R.string.local_read_unavailable, LENGTH_LONG)
+                    return@launch
+                }
+                val intent = Intent(requireContext(), GalleryActivity::class.java)
+                intent.action = GalleryActivity.ACTION_EH
+                intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
+                intent.putExtra(GalleryActivity.KEY_PAGE, page)
+                startActivity(intent)
+                launched = true
+            } finally {
+                if (localReadCheck === coroutineContext[Job]) {
+                    localReadCheck = null
+                    // Keep a successful launch latched until onPause; failures can retry now.
+                    if (!launched && button === mOpenDownload) {
+                        button.isEnabled = true
+                        updateFailedDownload()
+                    }
+                }
+            }
+        }
+        button.isEnabled = false
+        localReadCheck = check
+        check.start()
     }
 
     private fun updateDownloadState() {
@@ -1605,6 +1664,7 @@ class GalleryDetailScene :
         if (downloadState == mDownloadState) {
             return
         }
+        cancelLocalReadCheck()
         mDownloadState = downloadState
         updateFailedDownload()
         updateDownloadText()
