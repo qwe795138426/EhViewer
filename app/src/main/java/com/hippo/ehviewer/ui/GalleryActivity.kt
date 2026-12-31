@@ -328,9 +328,13 @@ class GalleryActivity :
                 if (mGalleryProvider !== provider) return@withUIContext
                 if (ready) {
                     setGallery()
-                } else if (provider is EhGalleryProvider && provider.hasLocalStart) {
-                    Toast.makeText(this@GalleryActivity, R.string.local_read_unavailable, Toast.LENGTH_LONG).show()
-                    finish()
+                } else if (provider is EhGalleryProvider) {
+                    releaseGallery()
+                    if (!isFinishing) {
+                        val message = if (provider.hasLocalStart) R.string.local_read_unavailable else R.string.error_reading_failed
+                        Toast.makeText(this@GalleryActivity, message, Toast.LENGTH_LONG).show()
+                        finish()
+                    }
                 }
             }
         }

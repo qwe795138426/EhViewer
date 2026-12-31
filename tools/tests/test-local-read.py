@@ -55,7 +55,7 @@ assert activity.count('getStringExtra(LocalReadTransfer.EXTRA)') == 2
 assert 'LocalReadTransfer.take(localKey, info, mPage)' in activity
 assert 'provider.setLocalStart(mPage, image)' in activity
 assert 'obtainSpiderQueen(mGalleryInfo, SpiderQueen.MODE_READ, hasLocalStart)' in provider
-assert 'launchIO { doPrepare(localStart) }' in queen
+assert 'doPrepare(localStart)' in part(queen, '    private val prepareJob = launchIO {', '    private fun failPrepare()')
 image_source = read('../image/Image')
 code = r'''
 import java.awt.image.BufferedImage
@@ -92,6 +92,7 @@ object SpiderQueen {
     const val MODE_READ=0; const val SPIDER_INFO_FILENAME=".ehviewer"
     data class Active(val galleryInfo:DownloadInfo, val startPage:Int, val size:Int=3, val isReady:Boolean=true)
     val sQueenMap=mutableMapOf<Long,Active>()
+    val queenLock=Any()
 ''' + part(queen, '        internal fun acceptsLocalStart(', '        // Called from the detail page.') + r'''
 }
 object Settings { var downloadLocation:UniFile?=null }

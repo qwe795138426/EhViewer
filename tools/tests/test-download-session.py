@@ -32,7 +32,7 @@ class DownloadInfo(val gid:Long) {
 }
 class SpiderQueen(val gid:Long) {
  interface OnSpiderListener {
-  fun onGetPages(pages:Int); fun onGet509(index:Int); fun onPageDownload(index:Int,contentLength:Long,receivedSize:Long,bytesRead:Int)
+  fun onPrepareFailed() {}; fun onGetPages(pages:Int); fun onGet509(index:Int); fun onPageDownload(index:Int,contentLength:Long,receivedSize:Long,bytesRead:Int)
   fun onPageSuccess(index:Int,finished:Int,downloaded:Int,total:Int); fun onPageFailure(index:Int,error:String?,finished:Int,downloaded:Int,total:Int)
   fun onFinish(finished:Int,downloaded:Int,total:Int); fun onGetImageSuccess(index:Int,image:Image?); fun onGetImageFailure(index:Int,error:String?)
  }
@@ -118,6 +118,16 @@ fun main(){
  val (e,se)=begin(606); se.listeners.single().onFinish(1,1,1); DownloadManager.stop(); val before=listener.events.toList(); handler.drain()
  check(DownloadManager.current()==null && e.state==DownloadInfo.STATE_NONE && listener.events==before)
  println("PASS: cancelled last task remains stopped when delayed events arrive")
+ val (lost,qLost)=begin(608); val lostListener=qLost.listeners.single()
+ DownloadManager.queue(DownloadInfo(609));val released=SpiderQueen.releases.size
+ lostListener.onPrepareFailed();lostListener.onPrepareFailed();handler.drain()
+ check(lost.state==DownloadInfo.STATE_FAILED && lost.legacy == -1 && lost.total == -1 && lost.finished==0)
+ check(qLost.listeners.isEmpty() && SpiderQueen.releases.drop(released)==listOf(608L))
+ val successor=DownloadManager.current()!!;check(successor.gid==609L && successor.state==DownloadInfo.STATE_DOWNLOAD)
+ lostListener.onPrepareFailed();handler.drain();check(DownloadManager.current()===successor)
+ DownloadManager.spider().listeners.single().onFinish(1,1,1);handler.drain()
+ check(successor.state==DownloadInfo.STATE_FINISH && DownloadManager.current()==null)
+ println("PASS: failed preparation releases download once, stale failure cannot stop successor")
  val (_,sRace)=begin(707); DownloadManager.queue(DownloadInfo(808))
  val inside=java.util.concurrent.CountDownLatch(1); val proceed=java.util.concurrent.CountDownLatch(1)
  val worker=Thread {
