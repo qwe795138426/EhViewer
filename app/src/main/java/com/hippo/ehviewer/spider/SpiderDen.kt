@@ -371,23 +371,8 @@ class SpiderDen(
                 ?.name.let { FileUtils.getExtensionFromFilename(it) }
     }
 
-    fun getImageSource(index: Int): UniFileSource? {
-        if (mode == SpiderQueen.MODE_READ) {
-            val key = getImageKey(mGid, index)
-            sCache.openSnapshot(key)?.let {
-                val source = UniFile.fromFile(it.data.toFile())!!
-                return object : UniFileSource, AutoCloseable by it {
-                    override val source = source
-                }
-            }
-        }
-        val dir = downloadDir ?: return null
-        val source = findImageFile(dir, index) ?: return null
-        return object : UniFileSource {
-            override val source = source
-            override fun close() {}
-        }
-    }
+    fun getImageSource(index: Int): UniFileSource? =
+        localImageSource(mGid, index, useCache = mode == SpiderQueen.MODE_READ, dir = downloadDir)
 
     // Preserve exact byte deltas for the speed estimator without posting every 8 KiB to the UI.
     private class TransferProgress(
@@ -441,6 +426,22 @@ class SpiderDen(
          */
         private fun fixExtension(extension: String): String = extension.takeIf { SUPPORT_IMAGE_EXTENSIONS.contains(it) }
             ?: SUPPORT_IMAGE_EXTENSIONS[0]
+
+        internal fun localImageSource(gid: Long, index: Int, dir: UniFile?, useCache: Boolean): UniFileSource? {
+            if (useCache) {
+                sCache.openSnapshot(getImageKey(gid, index))?.let {
+                    val source = UniFile.fromFile(it.data.toFile())!!
+                    return object : UniFileSource, AutoCloseable by it {
+                        override val source = source
+                    }
+                }
+            }
+            val source = findImageFile(dir ?: return null, index) ?: return null
+            return object : UniFileSource {
+                override val source = source
+                override fun close() {}
+            }
+        }
 
         fun findImageFile(dir: UniFile, index: Int): UniFile? = COMPAT_IMAGE_EXTENSIONS.firstNotNullOfOrNull { dir.findFile(perFilename(index, it)) }
 

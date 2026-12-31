@@ -381,14 +381,8 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         mSpiderInfo.startPage = page
     }
 
-    private fun readSpiderInfoFromLocal(): SpiderInfo? = mSpiderDen.downloadDir?.run {
-        findFile(SPIDER_INFO_FILENAME)?.let { file ->
-            readFromUniFile(file)?.takeIf {
-                it.gid == galleryInfo.gid && it.token == galleryInfo.token
-            }
-        }
-    }
-        ?: readFromCache(galleryInfo.gid)?.takeIf { it.gid == galleryInfo.gid && it.token == galleryInfo.token }
+    private fun readSpiderInfoFromLocal(): SpiderInfo? =
+        localSpiderInfo(mSpiderDen.downloadDir, galleryInfo.gid, galleryInfo.token)
 
     private suspend fun readSpiderInfoFromInternet(): SpiderInfo? {
         val url = EhUrl.getGalleryDetailUrl(

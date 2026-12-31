@@ -57,6 +57,9 @@ interface LocalFavoritesDao : BasicDao<LocalFavoriteInfo> {
     @Query("DELETE FROM LOCAL_FAVORITES WHERE GID = :gid")
     fun deleteByKey(gid: Long)
 
+    @Query("DELETE FROM LOCAL_FAVORITES WHERE GID IN (:gids)")
+    fun deleteByGids(gids: List<Long>)
+
     @Query("DELETE FROM LOCAL_FAVORITES WHERE GID = :gid AND TIME = :time AND TOKEN = :token")
     fun deleteIfUnchanged(gid: Long, time: Long, token: String): Int
 }

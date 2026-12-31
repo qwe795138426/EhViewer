@@ -44,6 +44,13 @@ interface HistoryDao : BasicDao<HistoryInfo> {
     @Query("UPDATE HISTORY SET READ_PAGE = 0, READ_TOTAL = 0 WHERE GID IN (:gids)")
     fun resetMarks(gids: List<Long>)
 
+    // HistoryInfo stores favoriteSlot + 2: 0 = none, 1 = local, 2+ = cloud.
+    @Query("""
+        UPDATE HISTORY SET MODE = :slot + 2
+        WHERE GID IN (:gids) AND MODE != :slot + 2 AND (:preserveCloud = 0 OR MODE < 2)
+    """)
+    fun setLocalFavoriteSlot(gids: List<Long>, slot: Int, preserveCloud: Boolean)
+
     @Query("DELETE FROM HISTORY WHERE GID = :gid")
     fun deleteByGid(gid: Long)
 
