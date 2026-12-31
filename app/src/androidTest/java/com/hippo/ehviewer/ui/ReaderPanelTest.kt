@@ -166,6 +166,36 @@ class ReaderPanelTest {
             Settings.turnPageInterval, Settings.volumePageInterval, Settings.volumePage, Settings.customScreenLightness))
     }
 
+    @Test fun spacingOnlyPersistsOnConfirm() = withBook { activity ->
+        val saved = Settings.pageInterval
+        try {
+            for (target in listOf(0, 24, 100, 0)) {
+                val before = Settings.pageInterval
+                for (confirm in listOf(false, true)) {
+                    ui {
+                        val dialog = activity.showReadingMenu()
+                        val slider = dialog.findViewById<Slider>(R.id.page_interval)!!
+                        assertEquals(before.toFloat(), slider.value)
+                        slider.value = target.toFloat()
+                        assertEquals(activity.getString(R.string.reader_spacing_dp, target),
+                            dialog.findViewById<TextView>(R.id.page_interval_value)!!.text.toString())
+                        assertEquals(before, Settings.pageInterval)
+                        dialog.getButton(if (confirm) -1 else -2).performClick()
+                    }
+                    inst.waitForIdleSync()
+                    assertEquals(if (confirm) target else before, Settings.pageInterval)
+                }
+                ui {
+                    val again = activity.showReadingMenu()
+                    assertEquals(target.toFloat(), again.findViewById<Slider>(R.id.page_interval)!!.value)
+                    again.cancel()
+                }
+            }
+        } finally {
+            Settings.putPageInterval(saved)
+        }
+    }
+
     @Test fun confirmConvertsIntervalsOnce() = withBook { activity ->
         val turn = Settings.turnPageInterval
         val volume = Settings.volumePageInterval

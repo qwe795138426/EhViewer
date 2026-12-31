@@ -61,6 +61,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="0"
             android:key="gallery_page_interval"
             android:max="100"
@@ -107,6 +108,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="50"
             android:dependency="custom_screen_lightness"
             android:key="screen_lightness"
@@ -138,6 +140,7 @@
 
     <PreferenceCategory android:title="@string/pref_turn">
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="5"
             android:key="turn_page_interval"
             android:max="15"
@@ -153,6 +156,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="1"
             android:dependency="volume_page"
             android:key="volume_page_interval"

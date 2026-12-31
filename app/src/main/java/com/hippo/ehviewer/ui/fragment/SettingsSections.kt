@@ -3,12 +3,18 @@ package com.hippo.ehviewer.ui.fragment
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.TextWatcher
 import android.view.View
 import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.doOnTextChanged
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
+import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import androidx.preference.forEach
 import androidx.recyclerview.widget.RecyclerView
@@ -68,7 +74,8 @@ internal class SettingsSections(private val list: RecyclerView) : RecyclerView.I
         val adapter = list.adapter as? PreferenceGroupAdapter ?: return
         val position = list.getChildAdapterPosition(view)
         if (position == RecyclerView.NO_POSITION) return
-        val heading = adapter.getItem(position) is PreferenceCategory
+        val item = adapter.getItem(position)
+        val heading = item is PreferenceCategory
         val title = view.findViewById<TextView>(android.R.id.title) ?: return
         if (heading) {
             title.setTextColor(view.context.getColor(R.color.action_ink))
@@ -76,6 +83,9 @@ internal class SettingsSections(private val list: RecyclerView) : RecyclerView.I
             title.textSize = 14f
         } else {
             view.minimumHeight = maxOf(view.minimumHeight, (52 * density).toInt())
+            if (item is SeekBarPreference && item.layoutResource == R.layout.settings_slider) {
+                bindSliderLabel(view, item)
+            }
             title.setSingleLine(false)
             title.textSize = 15f
             view.findViewById<TextView>(android.R.id.summary)?.textSize = 13f
@@ -88,5 +98,29 @@ internal class SettingsSections(private val list: RecyclerView) : RecyclerView.I
         }
     }
 
-    override fun onChildViewDetachedFromWindow(view: View) = Unit
+    // Observe AndroidX's live number; never replace its touch, keyboard or commit listeners.
+    private fun bindSliderLabel(row: View, item: SeekBarPreference) {
+        val bar = row.findViewById<SeekBar>(R.id.seekbar)
+        val number = row.findViewById<TextView>(R.id.seekbar_value)
+        val unit = row.findViewById<TextView>(R.id.slider_unit)
+        unit.text = when (item.key) {
+            "gallery_page_interval" -> row.context.getString(R.string.slider_dp)
+            "turn_page_interval" -> row.context.getString(R.string.slider_seconds)
+            "screen_lightness" -> row.context.getString(R.string.slider_lightness_max)
+            else -> ""
+        }
+        unit.isVisible = unit.text.isNotEmpty()
+        bar.contentDescription = item.title
+        fun describe() {
+            ViewCompat.setStateDescription(bar, if (unit.isVisible) "${number.text} ${unit.text}" else number.text.toString())
+        }
+        describe()
+        row.setTag(R.id.seekbar_value, number.doOnTextChanged { _, _, _, _ -> describe() })
+    }
+
+    override fun onChildViewDetachedFromWindow(view: View) {
+        val watcher = view.getTag(R.id.seekbar_value) as? TextWatcher ?: return
+        view.findViewById<TextView>(R.id.seekbar_value).removeTextChangedListener(watcher)
+        view.setTag(R.id.seekbar_value, null)
+    }
 }

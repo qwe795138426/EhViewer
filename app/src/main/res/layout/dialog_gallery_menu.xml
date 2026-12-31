@@ -103,18 +103,24 @@
                     <LinearLayout style="@style/ReaderPanelGroup"
                         android:paddingTop="6dp">
 
-                        <TextView
-                            android:id="@+id/page_interval_value"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/gallery_title"
-                            android:textSize="15sp"
-                            android:labelFor="@+id/page_interval"
-                            android:text="@string/settings_read_show_page_interval" />
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                style="@style/SliderTitle"
+                                android:labelFor="@+id/page_interval"
+                                android:text="@string/settings_read_show_page_interval" />
+
+                            <TextView
+                                android:id="@+id/page_interval_value"
+                                style="@style/SettingsSliderNumber" />
+                        </LinearLayout>
 
                         <com.google.android.material.slider.Slider
                             android:id="@id/page_interval"
-                            style="@style/ReaderPanelSlider"
+                            style="@style/ReaderSettingsSlider"
                             android:contentDescription="@string/settings_read_show_page_interval"
                             android:valueTo="100" />
                     </LinearLayout>
@@ -158,19 +164,25 @@
                     <LinearLayout style="@style/ReaderPanelGroup"
                         android:paddingTop="6dp">
 
-                        <TextView
-                            android:id="@+id/screen_lightness_value"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/gallery_title"
-                            android:textSize="15sp"
-                            android:labelFor="@+id/screen_lightness"
-                            android:text="@string/settings_read_custom_screen_lightness" />
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                style="@style/SliderTitle"
+                                android:labelFor="@+id/screen_lightness"
+                                android:text="@string/settings_read_screen_lightness" />
+
+                            <TextView
+                                android:id="@+id/screen_lightness_value"
+                                style="@style/SettingsSliderNumber" />
+                        </LinearLayout>
 
                         <com.google.android.material.slider.Slider
                             android:id="@id/screen_lightness"
-                            style="@style/ReaderPanelSlider"
-                            android:contentDescription="@string/settings_read_custom_screen_lightness"
+                            style="@style/ReaderSettingsSlider"
+                            android:contentDescription="@string/settings_read_screen_lightness"
                             android:valueTo="200" />
                     </LinearLayout>
 
@@ -207,18 +219,24 @@
                     <LinearLayout style="@style/ReaderPanelGroup"
                         android:paddingTop="6dp">
 
-                        <TextView
-                            android:id="@+id/turn_page_interval_value"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/gallery_title"
-                            android:textSize="15sp"
-                            android:labelFor="@+id/turn_page_interval"
-                            android:text="@string/settings_read_turn_page_interval" />
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                style="@style/SliderTitle"
+                                android:labelFor="@+id/turn_page_interval"
+                                android:text="@string/settings_read_turn_page_interval" />
+
+                            <TextView
+                                android:id="@+id/turn_page_interval_value"
+                                style="@style/SettingsSliderNumber" />
+                        </LinearLayout>
 
                         <com.google.android.material.slider.Slider
                             android:id="@id/turn_page_interval"
-                            style="@style/ReaderPanelSlider"
+                            style="@style/ReaderSettingsSlider"
                             android:contentDescription="@string/settings_read_turn_page_interval"
                             android:valueTo="14" />
                     </LinearLayout>
@@ -231,18 +249,25 @@
                     <LinearLayout style="@style/ReaderPanelGroup"
                         android:paddingTop="6dp">
 
-                        <TextView
-                            android:id="@+id/volume_page_interval_value"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/gallery_title"
-                            android:textSize="15sp"
-                            android:labelFor="@+id/volume_page_interval"
-                            android:text="@string/settings_read_volume_page_interval" />
+                            android:gravity="center_vertical"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SliderCaption"
+                                android:labelFor="@+id/volume_page_interval"
+                                android:text="@string/settings_read_volume_page_interval" />
+
+                            <TextView
+                                android:id="@+id/volume_page_interval_value"
+                                style="@style/SettingsSliderNumber" />
+                        </LinearLayout>
 
                         <com.google.android.material.slider.Slider
                             android:id="@id/volume_page_interval"
-                            style="@style/ReaderPanelSlider"
+                            style="@style/ReaderSettingsSlider"
                             android:contentDescription="@string/settings_read_volume_page_interval"
                             android:valueTo="14" />
                     </LinearLayout>

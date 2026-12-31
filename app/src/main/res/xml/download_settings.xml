@@ -50,6 +50,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="60"
             android:key="download_timeout"
             android:max="120"

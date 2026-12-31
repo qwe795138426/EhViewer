@@ -1,0 +1,47 @@
+<resources>
+    <string name="slider_seconds">s</string>
+    <string name="slider_lightness_max" translatable="false">/ 200</string>
+    <string name="slider_dp" translatable="false">dp</string>
+    <!-- Both the AndroidX preference and the Material reader panel use these dimensions. -->
+    <dimen name="settings_track_height">10dp</dimen>
+    <dimen name="settings_track_radius">5dp</dimen>
+    <dimen name="settings_thumb_size">22dp</dimen>
+    <dimen name="settings_thumb_radius">11dp</dimen>
+    <dimen name="settings_thumb_rim">2dp</dimen>
+    <dimen name="settings_slider_target">48dp</dimen>
+
+    <style name="ReaderSettingsSlider" parent="ReaderPanelSlider">
+        <item name="android:minHeight">@dimen/settings_slider_target</item>
+        <item name="trackHeight">@dimen/settings_track_height</item>
+        <item name="trackInsideCornerSize">@dimen/settings_track_radius</item>
+        <item name="thumbWidth">@dimen/settings_thumb_size</item>
+        <item name="thumbHeight">@dimen/settings_thumb_size</item>
+        <item name="thumbStrokeWidth">@dimen/settings_thumb_rim</item>
+        <item name="thumbStrokeColor">?attr/contentColorPrimary</item>
+        <item name="thumbTrackGapSize">0dp</item>
+        <item name="trackStopIndicatorSize">0dp</item>
+    </style>
+
+    <style name="SliderCaption">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/gallery_title</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="SliderTitle" parent="SliderCaption">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">12dp</item>
+    </style>
+
+    <style name="SettingsSliderNumber">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/slider_number</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+</resources>

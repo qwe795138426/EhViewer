@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <size android:height="@dimen/settings_track_height" />
+            <corners android:radius="@dimen/settings_track_radius" />
+            <solid android:color="@color/surface_edge" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <!-- Scale the rounded shape instead of clipping it to a square leading edge. -->
+        <scale android:scaleWidth="100%" android:scaleGravity="left">
+            <shape android:shape="rectangle">
+                <size android:height="@dimen/settings_track_height" />
+                <corners android:radius="@dimen/settings_track_radius" />
+                <solid android:color="@color/slider_number" />
+            </shape>
+        </scale>
+    </item>
+</layer-list>

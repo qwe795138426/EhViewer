@@ -1249,10 +1249,9 @@ class GalleryActivity :
 
         private fun Slider.bindValue(labelId: Int, initial: Int, format: (Int) -> String) {
             val label = view.findViewById<TextView>(labelId)
-            val title = label.text
             fun update(value: Float) {
                 val display = format(value.toInt())
-                label.text = TextUtils.concat(title, "  ·  ", display)
+                label.text = display
                 ViewCompat.setStateDescription(this, display)
             }
             value = initial.toFloat().coerceIn(valueFrom, valueTo)

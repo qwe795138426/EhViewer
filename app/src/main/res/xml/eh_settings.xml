@@ -90,6 +90,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="8"
             android:key="detail_size_"
             android:max="12"
@@ -100,6 +101,7 @@
             app:singleLineTitle="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="40"
             android:key="list_cover_size"
             android:max="60"
@@ -110,6 +112,7 @@
             app:singleLineTitle="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="4"
             android:key="cover_size"
             android:max="10"
@@ -149,6 +152,7 @@
             app:iconSpaceReserved="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="-101"
             android:key="comment_threshold"
             android:max="100"
@@ -160,6 +164,7 @@
             app:singleLineTitle="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="60"
             android:key="preview_num"
             android:max="200"
@@ -170,6 +175,7 @@
             app:singleLineTitle="false" />
 
         <SeekBarPreference
+            android:layout="@layout/settings_slider"
             android:defaultValue="3"
             android:key="preview_size"
             android:max="10"
