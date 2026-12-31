@@ -45,8 +45,10 @@
     <!-- 8dp - 4dp, 4dp for card padding -->
     <dimen name="gallery_grid_margin_v">4dp</dimen>
 
-    <!-- Keep the cover and the interactive silhouette on the same radius. -->
     <dimen name="surface_radius">8dp</dimen>
+    <!-- Only covers and their selectable cards share this larger radius. -->
+    <dimen name="gallery_cover_radius">12dp</dimen>
+    <dimen name="gallery_progress_inset">9dp</dimen>
     <dimen name="search_radius">16dp</dimen>
     <dimen name="cover_text_gap">12dp</dimen>
     <dimen name="caption_inset">3dp</dimen>

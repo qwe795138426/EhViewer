@@ -76,7 +76,7 @@
     </style>
 
     <style name="GalleryCoverShape">
-        <item name="cornerSize">@dimen/surface_radius</item>
+        <item name="cornerSize">@dimen/gallery_cover_radius</item>
     </style>
 
     <style name="GalleryRowTitle" parent="CardTitle">
@@ -193,6 +193,7 @@
     </style>
 
     <style name="CardView.Reactive" parent="CardView.Normal">
+        <item name="cardCornerRadius">@dimen/gallery_cover_radius</item>
         <item name="cardBackgroundColor">?attr/contentColorReactive</item>
         <item name="checkedIcon">@drawable/gallery_selected</item>
         <item name="checkedIconTint">@null</item>

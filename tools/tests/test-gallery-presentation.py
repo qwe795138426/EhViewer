@@ -1,4 +1,5 @@
 """Offline presentation contracts. No SDK, app data or network needed."""
+from math import hypot
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -45,6 +46,33 @@ for folder in ('layout', 'layout-w600dp'):
     assert [node.get('layout') for node in header.iter('include')] == [
         '@layout/gallery_detail_credits', '@layout/gallery_detail_info', '@layout/gallery_detail_primary']
 assert xml('layout/item_history').find('include').get('layout') == '@layout/item_gallery_list'
+assert view('item_gallery_preview', 'image').get(APP + 'shapeAppearanceOverlay') == '@style/GalleryCoverShape'
+
+# The progress bar is a sibling overlay, outside the thumbnail's image mask.
+# Check its two lower corners after dp rounding, not only the View bounds.
+dimens = resources('values/dimens')
+def size(value):
+    if value.startswith('@dimen/'):
+        value = dimens[value.split('/')[1]]
+    return int(value.removesuffix('dp'))
+
+radius = size(styles['GalleryCoverShape']['cornerSize'])
+assert radius == size((styles['CardView.Normal'] | styles['CardView.Reactive'])['cardCornerRadius'])
+progress = view('reading_mark', 'gallery_reading_progress')
+assert progress.get(A + 'layout_gravity') == 'bottom' and progress.get(A + 'layout_width') == 'match_parent'
+left, right, height = (size(progress.get(A + k)) for k in ('paddingLeft', 'paddingRight', 'layout_height'))
+bottom = size(progress.get(A + 'layout_marginBottom', '0dp'))
+language = size(view('reading_mark', 'simple_language').get(A + 'layout_marginBottom'))
+assert left == right and height == 3
+for dpi in range(120, 641):
+    scale = dpi / 160
+    def px(dp):
+        return int(dp * scale + .5)
+    for r in (radius * scale, px(radius)):
+        assert hypot(max(0, r - px(left)), max(0, r - px(bottom))) <= r, (dpi, r, left, bottom)
+    assert px(bottom) + px(height) < px(language)
+    assert px(70) - 2 * px(left) >= px(50)  # retain useful width on the smallest list cover
+print(f'PASS: {radius}dp covers, progress inside both curves and below language at 120..640dpi')
 for name in ('start', 'stop', 'move'):
     icon = view('item_download', name)
     assert icon.get(A + 'layout_height') == icon.get(A + 'layout_width') == '48dp'
