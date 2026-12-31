@@ -237,7 +237,13 @@ internal class TreeDocumentFile : UniFile {
         val ids = HashMap<String, String?>()
         forEachChild { rows ->
             val name = rows.getString(1)
-            if (name in names) ids[name] = if (name in ids) null else rows.getString(0)
+            if (name !in names) return@forEachChild
+            ids[name] = if (name in ids) null else try {
+                rows.getString(0)
+            } catch (_: Exception) {
+                // An unreadable ID invalidates only this name, even if it appears again.
+                null
+            }
         }
         names.firstNotNullOfOrNull { name ->
             ids[name]?.let { id ->

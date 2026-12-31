@@ -16,6 +16,8 @@ private class Resolver(var rows: List<Pair<String, String>>, var fault: String =
     val contentResolver get() = this
     var queries = 0; var visits = 0; var opens = 0; var closes = 0; var direct = 0
     var readyAfter = Int.MAX_VALUE
+    var brokenId: String? = null
+    var idFailures = 0
     fun query(uri: Uri, columns: Array<String>, selection: Any?, args: Any?, sort: Any?): Cursor? {
         check(uri == Uri("opaque", "children:root") && columns.toList() == listOf("id", "name"))
         queries++
@@ -36,7 +38,16 @@ private class Cursor(val r: Resolver) : AutoCloseable {
         if (i >= r.rows.size) return false
         r.visits++; return true
     }
-    fun getString(column: Int) = if (column == 0) r.rows[i].first else r.rows[i].second
+    fun getString(column: Int): String {
+        val (id, name) = r.rows[i]
+        if (column == 1) return name
+        check(column == 0)
+        if (id == r.brokenId) {
+            r.idFailures++
+            error("unreadable document ID")
+        }
+        return id
+    }
     override fun close() { r.closes++ }
 }
 private object DocumentsContractApi21 { fun buildChildUri(uri: Uri, name: String) = uri.copy(id = name) }
@@ -64,6 +75,41 @@ private class RealDen(val downloadDir: UniFile?, val mode: Int) {
 @SOURCE@
     }
 }
+private fun checkIdCells(names: List<String>) {
+    val failures = mutableListOf<String>()
+    fun probe(label: String, entries: List<Pair<String, String>>, want: String?) {
+        for ((order, rows) in listOf("forward" to entries, "reverse" to entries.reversed())) {
+            val r = Resolver(rows).apply { brokenId = "bad" }
+            val root = TreeDocumentFile(null, r, Uri("opaque", "root"))
+            val got = RealDen.findImageFile(root, 7)?.uri?.id
+            check(r.opens == r.closes && r.direct == 0)
+            println("ID $label/$order got=$got want=$want queries=${r.queries} rows=${r.visits} errors=${r.idFailures} closed=${r.closes}")
+            if (got != want || r.queries != 1 || r.visits != rows.size) failures.add("$label/$order")
+        }
+    }
+    val jpg = "jpg" to names[0]; val png = "png" to names[1]; val jpeg = "jpeg" to names[4]
+    val badPng = "bad" to names[1]; val badJpg = "bad" to names[0]
+    probe("lower", listOf(jpg, badPng, jpeg), "jpg")
+    probe("no-backup", listOf(jpg, badPng), "jpg")
+    probe("highest", listOf(badJpg, png, jpeg), "png")
+    probe("only-broken", listOf(badJpg, "other" to "other.jpg"), null)
+    probe("duplicate", listOf(badJpg, jpg, png), "png")
+    probe("unrelated", listOf("bad" to "other.jpg", jpg), "jpg")
+    val strict = Resolver(listOf(badJpg)).apply { brokenId = "bad" }
+    val root = TreeDocumentFile(null, strict, Uri("opaque", "root"))
+    check(runCatching { root.lookup(names[0]) }.exceptionOrNull()?.message == "unreadable document ID")
+    check(strict.idFailures == 1 && strict.opens == 1 && strict.closes == 1)
+    // Losing the listing itself must discard even an already matched JPG, then use the old budget.
+    for (fault in listOf("partial", "denied", "null", "error")) {
+        val r = Resolver(listOf(jpg, png), fault).apply { readyAfter = 1 }
+        val tree = TreeDocumentFile(null, r, Uri("opaque", "root"))
+        check(RealDen.findImageFile(tree, 7)?.uri?.id == "png")
+        check(r.queries == 2 && r.opens == r.closes)
+        println("provider $fault -> ready got=png queries=${r.queries} closed=${r.closes}")
+    }
+    check(failures.isEmpty()) { "ID lookup failures: $failures" }
+}
+
 fun checkSafPages() {
     val names = listOf(".jpg", ".png", ".gif", ".webp", ".jpeg").map { "00000008$it" }
     var violations = 0
@@ -140,5 +186,6 @@ fun checkSafPages() {
     check(batch.queries == batch.closes)
     if (batch.queries != 100 || batch.visits != 50000) violations++
     println("PASS selection/order, ambiguous and incomplete listings, cursor closure, cache priority/download isolation, refresh, external/raw, strict publish lookup")
+    checkIdCells(names)
     check(violations == 0) { "redundant full-directory queries: $violations cases" }
 }
