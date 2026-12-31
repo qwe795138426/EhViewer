@@ -78,6 +78,7 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.spider.LocalReadTransfer
 import com.hippo.ehviewer.gallery.ArchiveGalleryProvider
 import com.hippo.ehviewer.gallery.EhGalleryProvider
 import com.hippo.ehviewer.gallery.GalleryProvider2
@@ -222,14 +223,25 @@ class GalleryActivity :
             return EhUrl.getGalleryDetailUrl(gid, token, 0, false)
         }
 
-    private fun buildProvider(replace: Boolean = false) {
+    private fun buildProvider(replace: Boolean = false, localKey: String? = null) {
         setOrientation()
         if (mGalleryProvider != null) {
             if (!replace) return
             releaseGallery()
         }
         if (ACTION_EH == mAction) {
-            mGalleryInfo?.let { mGalleryProvider = EhGalleryProvider(it) }
+            mGalleryInfo?.let { info ->
+                val provider = EhGalleryProvider(info)
+                if (localKey != null) {
+                    val image = LocalReadTransfer.take(localKey, info, mPage)
+                    if (image == null) {
+                        Toast.makeText(this, R.string.local_read_unavailable, Toast.LENGTH_LONG).show()
+                        return
+                    }
+                    provider.setLocalStart(mPage, image)
+                }
+                mGalleryProvider = provider
+            }
         } else if (Intent.ACTION_VIEW == mAction) {
             if (mUri != null) {
                 try {
@@ -293,7 +305,7 @@ class GalleryActivity :
 
     private fun onInit() {
         handleIntent(intent)
-        buildProvider()
+        buildProvider(localKey = intent?.getStringExtra(LocalReadTransfer.EXTRA))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -304,14 +316,27 @@ class GalleryActivity :
         jumpOrigin = -1
         handleIntent(intent)
         mCurrentIndex = -1
-        buildProvider(true)
+        buildProvider(true, intent.getStringExtra(LocalReadTransfer.EXTRA))
         mGalleryProvider?.let(::startProvider) ?: finish()
     }
 
     private fun startProvider(provider: GalleryProvider2) {
         provider.start()
         lifecycleScope.launchIO {
-            if (provider.awaitReady()) withUIContext { if (mGalleryProvider === provider) setGallery() }
+            val ready = provider.awaitReady()
+            withUIContext {
+                if (mGalleryProvider !== provider) return@withUIContext
+                if (ready) {
+                    setGallery()
+                } else if (provider is EhGalleryProvider) {
+                    releaseGallery()
+                    if (!isFinishing) {
+                        val message = if (provider.hasLocalStart) R.string.local_read_unavailable else R.string.error_reading_failed
+                        Toast.makeText(this@GalleryActivity, message, Toast.LENGTH_LONG).show()
+                        finish()
+                    }
+                }
+            }
         }
     }
 

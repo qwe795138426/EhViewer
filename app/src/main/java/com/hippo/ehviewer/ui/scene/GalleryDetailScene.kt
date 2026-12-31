@@ -109,6 +109,7 @@ import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.GET_FULL_HASH
 import kotlinx.coroutines.launch
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
+import com.hippo.ehviewer.spider.LocalReadTransfer
 import com.hippo.ehviewer.spider.canStartLocalRead
 import com.hippo.ehviewer.spider.saveToUniFile
 import kotlinx.coroutines.CoroutineStart
@@ -1623,21 +1624,21 @@ class GalleryDetailScene :
         val check = viewLifecycleOwner.lifecycleScope.launch(start = CoroutineStart.LAZY) {
             var launched = false
             try {
-                var page = -1
-                val readable = canStartLocalRead(info) { page = it }
-                if (!isActive || !isCurrentFailure(button) || gid != id ||
-                    failedDownload() !== info || info.token != token
-                ) return@launch
-                if (!readable || page < 0) {
-                    showTip(R.string.local_read_unavailable, LENGTH_LONG)
-                    return@launch
+                fun current() = isActive && isCurrentFailure(button) && gid == id &&
+                    failedDownload() === info && info.token == token
+                val readable = canStartLocalRead(info) { page, image ->
+                    if (!current()) return@canStartLocalRead false
+                    val intent = Intent(requireContext(), GalleryActivity::class.java)
+                    intent.action = GalleryActivity.ACTION_EH
+                    intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
+                    intent.putExtra(GalleryActivity.KEY_PAGE, page)
+                    launched = LocalReadTransfer.launch(info, page, image) { key ->
+                        intent.putExtra(LocalReadTransfer.EXTRA, key)
+                        startActivity(intent)
+                    }
+                    launched
                 }
-                val intent = Intent(requireContext(), GalleryActivity::class.java)
-                intent.action = GalleryActivity.ACTION_EH
-                intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
-                intent.putExtra(GalleryActivity.KEY_PAGE, page)
-                startActivity(intent)
-                launched = true
+                if (!readable && current()) showTip(R.string.local_read_unavailable, LENGTH_LONG)
             } finally {
                 if (localReadCheck === coroutineContext[Job]) {
                     localReadCheck = null

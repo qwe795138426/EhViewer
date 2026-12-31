@@ -62,7 +62,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.coroutines.executeAsync
 
-class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineScope {
+class SpiderQueen private constructor(val galleryInfo: GalleryInfo, localStart: Boolean) : CoroutineScope {
     override val coroutineContext = Dispatchers.IO + Job()
 
     @Volatile
@@ -77,11 +77,20 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     private var mOldDownloadDir: UniFile? = null
     private var mOldHashMap: MutableMap<String, Int>? = null
+    // References are changed under queenLock, read by the IO workers.
+    @Volatile
     private var mReadReference = 0
+    @Volatile
     private var mDownloadReference = 0
+    private var prepareFailed = false // guarded by mSpiderListeners
 
     fun addOnSpiderListener(listener: OnSpiderListener) {
-        synchronized(mSpiderListeners) { mSpiderListeners.add(listener) }
+        // A cold prepare can finish between obtainSpiderQueen and listener registration.
+        val failed = synchronized(mSpiderListeners) {
+            mSpiderListeners.add(listener)
+            prepareFailed
+        }
+        if (failed) listener.onPrepareFailed()
     }
 
     fun removeOnSpiderListener(listener: OnSpiderListener) {
@@ -238,26 +247,56 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     @Volatile
     private var resetDuringPrepare = false
 
-    private val prepareJob = launchIO { doPrepare() }
+    private val prepareJob = launchIO {
+        try {
+            doPrepare(localStart)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Gallery preparation failed", e)
+        } finally {
+            if (!isReady) failPrepare()
+        }
+    }
 
-    private suspend fun doPrepare() {
+    // Adapted from xb2016's upstream d82829b: detach before awaitReady returns.
+    // Each current owner still releases its own reference, possibly after a successor opens.
+    private fun failPrepare() {
+        synchronized(queenLock) {
+            if (sQueenMap[galleryInfo.gid] === this) sQueenMap.remove(galleryInfo.gid)
+        }
+        val listeners = synchronized(mSpiderListeners) {
+            prepareFailed = true
+            mSpiderListeners.toList()
+        }
+        listeners.forEach { it.onPrepareFailed() }
+    }
+
+    private suspend fun doPrepare(localStart: Boolean) {
         ProgressFiles.await(galleryInfo.gid)
         mSpiderDen.downloadDir = SpiderDen.getGalleryDownloadDir(galleryInfo.gid)?.takeIf { it.isDirectory }
-        mSpiderInfo = readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet() ?: return
+        // The detail check and cold start are separate IO operations. A disappeared
+        // or replaced local mapping must not turn this launch into a network fetch.
+        mSpiderInfo = if (localStart) {
+            localSpiderInfo(mSpiderDen.downloadDir, galleryInfo.gid, galleryInfo.token, rejectMismatch = true)
+                ?.takeIf { it.pages > 0 } ?: return
+        } else {
+            readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet() ?: return
+        }
         mPageStateArray = IntArray(mSpiderInfo.pages)
         if (resetDuringPrepare) putStartPage(0)
-        prepareUpgrade()
+        prepareUpgrade(localStart)
         notifyGetPages(mSpiderInfo.pages)
     }
 
-    private suspend fun prepareUpgrade() {
+    private suspend fun prepareUpgrade(localStart: Boolean) {
         mOldDownloadDir = mSpiderInfo.upgradeFrom?.let { gid ->
             SpiderDen.getGalleryDownloadDir(gid)?.takeIf { it.isDirectory }
         }
         mOldDownloadDir?.findFile(SPIDER_INFO_FILENAME)?.let { oldSpiderInfoFile ->
             val oldSpiderInfo = readFromUniFile(oldSpiderInfoFile)
             if (oldSpiderInfo != null && oldSpiderInfo.gid == mSpiderInfo.upgradeFrom) {
-                if (oldSpiderInfo.pTokenMap.size != oldSpiderInfo.pages) {
+                if (!localStart && oldSpiderInfo.pTokenMap.size != oldSpiderInfo.pages) {
                     getPTokenFromMultiPageViewer(
                         oldSpiderInfo.gid,
                         oldSpiderInfo.token!!,
@@ -275,6 +314,17 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     suspend fun awaitReady(): Boolean {
         prepareJob.join()
         return isReady
+    }
+
+    // A decoded first page bypasses the worker queue. Preserve save/extension
+    // semantics without completing an unrelated active download or force retry.
+    @Synchronized
+    internal fun acceptDecodedStart(page: Int): Boolean {
+        if (page !in 0 until size || startPage.coerceIn(0, size - 1) != page) return false
+        if (mDownloadReference == 0 && mSpiderDen.mode == MODE_READ && getPageState(page) == STATE_NONE) {
+            updatePageState(page, STATE_FINISHED)
+        }
+        return true
     }
 
     suspend fun awaitStartPage(): Int {
@@ -505,6 +555,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     @Retention(AnnotationRetention.SOURCE)
     annotation class State
     interface OnSpiderListener {
+        fun onPrepareFailed() {}
         fun onGetPages(pages: Int)
         fun onGet509(index: Int)
         fun onPageDownload(index: Int, contentLength: Long, receivedSize: Long, bytesRead: Int)
@@ -778,6 +829,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         const val SPIDER_INFO_FILENAME = ".ehviewer"
         const val GET_FULL_HASH = true
         private val sQueenMap = LongSparseArray<SpiderQueen>()
+        private val queenLock = Any()
         private val PTOKEN_FAILED_MESSAGE = GetText.getString(R.string.error_get_ptoken_error)
         private val DECODE_ERROR = GetText.getString(R.string.error_decoding_failed)
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
@@ -785,14 +837,14 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
         // A reader opened by gid may reuse an active queen instead of loading the saved progress.
         internal fun acceptsLocalStart(gid: Long, token: String?, page: Int): Boolean {
-            val queen = sQueenMap[gid] ?: return true
+            val queen = synchronized(queenLock) { sQueenMap[gid] } ?: return true
             return queen.isReady && queen.galleryInfo.token == token && queen.size > 0 &&
                 queen.startPage.coerceIn(0, queen.size - 1) == page
         }
 
         // Called from the detail page. Never fetch previews just to label the Read button.
         suspend fun localStartPage(info: GalleryInfo): Int {
-            sQueenMap[info.gid]?.takeIf { it.isReady && it.galleryInfo.token == info.token }?.let { return it.startPage }
+            synchronized(queenLock) { sQueenMap[info.gid] }?.takeIf { it.isReady && it.galleryInfo.token == info.token }?.let { return it.startPage }
             ProgressFiles.await(info.gid)
             return kotlinx.coroutines.withContext(Dispatchers.IO) {
                 val saved = SpiderDen.getGalleryDownloadDir(info.gid)?.findFile(SPIDER_INFO_FILENAME)
@@ -803,7 +855,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
 
         fun resetStartPage(gid: Long) {
-            sQueenMap[gid]?.let {
+            synchronized(queenLock) { sQueenMap[gid] }?.let {
                 it.resetDuringPrepare = true
                 if (it.isReady) it.putStartPage(0)
             }
@@ -822,30 +874,34 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
 
         fun reset(gid: Long) {
-            sQueenMap[gid]?.resetStates()
+            synchronized(queenLock) { sQueenMap[gid] }?.resetStates()
         }
 
         private fun check509(url: String) {
             if (URL_509_PATTERN in url) throw QuotaExceededException()
         }
 
-        fun obtainSpiderQueen(galleryInfo: GalleryInfo, @Mode mode: Int): SpiderQueen {
+        fun obtainSpiderQueen(galleryInfo: GalleryInfo, @Mode mode: Int, localStart: Boolean = false): SpiderQueen {
             val gid = galleryInfo.gid
-            return (sQueenMap[gid] ?: SpiderQueen(galleryInfo).also { sQueenMap[gid] = it }).apply {
-                setMode(mode)
+            // An immediate IO failure must not detach before the constructor publishes the queen.
+            return synchronized(queenLock) {
+                (sQueenMap[gid] ?: SpiderQueen(galleryInfo, localStart).also { sQueenMap[gid] = it })
+                    .also { it.setMode(mode) }
+            }.apply {
                 launchIO { if (awaitReady()) updateMode() }
             }
         }
 
         fun releaseSpiderQueen(queen: SpiderQueen, @Mode mode: Int) {
+            val unused = synchronized(queenLock) {
+                queen.clearMode(mode)
+                val last = queen.mReadReference == 0 && queen.mDownloadReference == 0
+                val gid = queen.galleryInfo.gid
+                if (last && sQueenMap[gid] === queen) sQueenMap.remove(gid)
+                last
+            }
             queen.run {
-                clearMode(mode)
-                if (mReadReference == 0 && mDownloadReference == 0) {
-                    stop()
-                    sQueenMap.remove(galleryInfo.gid)
-                } else {
-                    launchIO { if (awaitReady()) updateMode() }
-                }
+                if (unused) stop() else launchIO { if (awaitReady()) updateMode() }
             }
         }
 

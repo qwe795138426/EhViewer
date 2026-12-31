@@ -873,6 +873,10 @@ object DownloadManager {
             post(task)
         }
 
+        // Use the same session guard and release path as a failed download.
+        // Unknown total => legacy = -1, never a successful empty gallery.
+        override fun onPrepareFailed() = onFinish(0, 0, -1)
+
         override fun onFinish(finished: Int, downloaded: Int, total: Int) {
             var task = mNotifyTaskPool.pop()
             if (task == null) {
