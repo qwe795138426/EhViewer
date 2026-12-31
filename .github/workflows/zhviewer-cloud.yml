@@ -3,7 +3,11 @@ name: ZhViewer unsigned cloud build
 on:
   push:
     branches:
-      - zhviewer-zh22-drag-ci
+      - zhviewer-zh22-slider-queen-ci
+
+concurrency:
+  group: zhviewer-unsigned-5435605
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -21,36 +25,52 @@ jobs:
           set -euo pipefail
           test "$REPOSITORY_IS_PRIVATE" = false
           test "$GITHUB_REPOSITORY" = 'qwe795138426/EhViewer'
-          test "$GITHUB_REF" = 'refs/heads/zhviewer-zh22-drag-ci'
+          test "$GITHUB_REF" = 'refs/heads/zhviewer-zh22-slider-queen-ci'
+          # New product only, no earlier than two hours after run 52928219505 ended.
+          test "$(date -u +%s)" -ge "$(date -u -d '2026-12-31T10:05:26Z' +%s)"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "${{ github.event.created }}" = true
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
       - name: Checkout selected commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 4
+          fetch-depth: 7
           persist-credentials: false
 
       - name: Verify the reviewed source identity
         shell: bash
         run: |
           set -euo pipefail
-          reviewed=7ab9b1569f40b496946a882b5b8db2676d8a8d85
-          control=d072dc176fb7b194f66a534cb7ee099243f45e31
-          product=b78d64f6c2d48af164afc78763ebb8eea40e2174
+          product=5435605373038256ef1e4350468f5ff52b810404
+          slider=59a7b37ffc315e3b480d8a143b99889cb604c070
+          queen=f14cc97982d5bde916fb4c32fd374b2bf5d9a092
+          start=3df154a8f9a6a51e9551a5795bbda764a4f6c74a
+          bridge=9c8c94b32c69a2166be57dd708ac310c354959c2
+          merge=8e865f4ccb9d0333e22a3807591d41eef83d6052
+          ui=e7a4371cce68a1c5e680e76b4b0cffb4443bc8f5
+          backend=de8bc5eceb3fe539b8439b9d56c822846d5658dd
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$product"
-          test "$(git rev-parse HEAD^^)" = "$control"
-          test "$(git rev-parse HEAD^^^)" = "$reviewed"
-          test "$(git rev-parse "$product^{tree}")" = e3c926f1b774458aeb8bf19a9cbffcdb0511a4dd
+          test "$(git rev-parse "$product^{tree}")" = 579690b5d0597982f342eb60f4b7269a1b225d06
+          test "$(git show -s --format=%P "$product")" = "$slider $queen"
+          test "$(git rev-parse "$slider^{tree}")" = 404e94d5301d83b8bee4c58742b936167c70f4fb
+          test "$(git show -s --format=%P "$slider")" = "$bridge"
+          test "$(git rev-parse "$queen^{tree}")" = b79426321ae168cb7e76380e6b4ff80d1025e978
+          test "$(git show -s --format=%P "$queen")" = "$start"
+          test "$(git rev-parse "$start^{tree}")" = 9ad567ab73eb8e3d8d4e4b531966d14ff40094d0
+          test "$(git show -s --format=%P "$start")" = "$bridge"
+          test "$(git rev-parse "$bridge^{tree}")" = 60c862bd427ab65680362a949554f13aadf39b24
+          test "$(git show -s --format=%P "$bridge")" = "$merge"
+          test "$(git rev-parse "$merge^{tree}")" = 57856604887eac79444698f34ecf9e504f263e04
+          test "$(git show -s --format=%P "$merge")" = "$ui $backend"
+          test "$(git rev-parse "$ui^{tree}")" = 998958f37b3ec3e9e088aa94f32c7a5ee168172e
+          test "$(git rev-parse "$backend^{tree}")" = 5bf1476c5ae1daafcafb683873d960c6975a5f71
           test "$(git diff --name-only "$product" HEAD)" = .github/workflows/zhviewer-cloud.yml
-          git diff --exit-code "$control" "$product" -- . \
-            ':(exclude)app/build.gradle.kts' \
-            ':(exclude)tools/verify-apk-properties.py' \
-            ':(exclude)tools/tests/test-apk-identity.py' \
-            ':(exclude)tools/tests/test-apk-signing.py'
-          git diff --exit-code "$reviewed" HEAD -- app/src tools/tests/test-download-drag.py
-          printf 'Reviewed drag: %s\nProduct 1.8.14-zh.22 (180037): %s\nCI wrapper: %s\n' "$reviewed" "$product" "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:app/src)" = 695e51285a081a1b40fd58157305522084aab62f
+          test "$(git rev-parse HEAD:app/build.gradle.kts)" = c060ef85b12ac19725a6765acf6a40c5d12bff45
+          printf 'Slider: %s\nQueen: %s\nProduct 1.8.14-zh.22 (180037): %s\nCI wrapper: %s\n' "$slider" "$queen" "$product" "$GITHUB_SHA"
 
       - name: Set up JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -60,6 +80,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          # Restore only eligible entries. All invocations reuse the same local Gradle home.
+          cache-read-only: true
 
       - name: Install and verify Android SDK components
         shell: bash
@@ -77,7 +100,7 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/37.0.0/zipalign"
 
       - name: Build unsigned release
-        run: ./gradlew :app:assembleRelease -PzhviewerUnsignedRelease=true --no-daemon --no-parallel --max-workers=2
+        run: ./gradlew :app:assembleRelease -PzhviewerUnsignedRelease=true --no-daemon --no-parallel --max-workers=1 --build-cache
 
       - name: Resolve test dependencies and run regression checks
         shell: bash
@@ -92,10 +115,14 @@ jobs:
                       'org.jetbrains.kotlin:kotlin-reflect:2.3.21',
                       'org.jetbrains.kotlin:kotlin-script-runtime:2.3.21',
                       'org.jetbrains.kotlin:kotlin-daemon-embeddable:2.3.21',
+                      'org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.3.21',
+                      'org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.12.0',
+                      'org.jetbrains.kotlinx:kotlinx-serialization-cbor-jvm:1.12.0',
                       'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1',
                       'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2',
                       'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0',
                       'org.jetbrains:annotations:23.0.0',
+                      'androidx.collection:collection-jvm:1.7.0',
                       'junit:junit:4.13.2',
                       'org.hamcrest:hamcrest-core:1.3',
                       'com.squareup.okhttp3:okhttp-jvm:5.5.1',
@@ -114,7 +141,7 @@ jobs:
               }
           }
           GROOVY
-          ./gradlew -I "$RUNNER_TEMP/zhviewer-ci-tests.init.gradle" resolveZhviewerCiTestArtifacts --no-daemon --no-parallel --max-workers=2
+          ./gradlew -I "$RUNNER_TEMP/zhviewer-ci-tests.init.gradle" resolveZhviewerCiTestArtifacts -PzhviewerUnsignedRelease=true --no-daemon --no-parallel --max-workers=1 --build-cache
           unset ZHVIEWER_TEST_ROOT
           python3 tools/tests/test-download-drag.py
           python3 tools/tests/test-download-session.py
@@ -126,6 +153,11 @@ jobs:
           python3 tools/tests/test-apk-identity.py
           python3 tools/tests/test-gallery-spacing.py
           python3 tools/tests/test-gallery-theme.py
+          python3 tools/tests/test-gallery-presentation.py
+          python3 tools/tests/test-local-favorites.py
+          python3 tools/tests/test-local-read.py
+          python3 tools/tests/test-queen-lifecycle.py
+          python3 tools/tests/test-detail-download.py
           cache="$HOME/.gradle/caches/modules-2/files-2.1"
           export OKHTTP_JVM_JAR="$(find "$cache/com.squareup.okhttp3/okhttp-jvm/5.5.1" -type f -name 'okhttp-jvm-5.5.1.jar' -print -quit)"
           export OKHTTP_COROUTINES_JAR="$(find "$cache/com.squareup.okhttp3/okhttp-coroutines/5.5.1" -type f -name 'okhttp-coroutines-5.5.1.jar' -print -quit)"
@@ -161,6 +193,76 @@ jobs:
           printf '%s\n' 'UNSIGNED: do not install as an upgrade. Sign locally using the documented process.' > cloud-output/UNSIGNED.txt
           (cd cloud-output && sha256sum ./* > SHA256SUMS)
           python3 tools/verify-cloud-output.py cloud-output "$GITHUB_SHA"
+
+      - name: Exercise AndroidX drag persistence and Material reader sliders on the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Host-only test sources and dependencies. No device, APK install, signing or app startup.
+          export SLIDER_TEST_SRC="$RUNNER_TEMP/slider-host"
+          mkdir "$SLIDER_TEST_SRC"
+          cp app/src/androidTest/java/com/hippo/ehviewer/ui/SettingsSliderTest.kt "$SLIDER_TEST_SRC/"
+          cat > "$SLIDER_TEST_SRC/SliderHostTest.kt" <<'KOTLIN'
+          package com.hippo.ehviewer.ui
+          import android.app.Application
+          import android.view.ContextThemeWrapper
+          import android.view.LayoutInflater
+          import androidx.test.platform.app.InstrumentationRegistry
+          import com.google.android.material.dialog.MaterialAlertDialogBuilder
+          import com.google.android.material.slider.Slider
+          import com.hippo.ehviewer.R
+          import org.junit.Test
+          import org.junit.runner.RunWith
+          import org.robolectric.RobolectricTestRunner
+          import org.robolectric.annotation.Config
+
+          @RunWith(RobolectricTestRunner::class)
+          @Config(sdk = [35], application = Application::class)
+          class SliderHostTest {
+              @Test fun dragSaveReopen() = SettingsSliderTest().pageSpacingDragSaveAndReopen()
+
+              @Test fun readerControls() {
+                  val ctx = ContextThemeWrapper(InstrumentationRegistry.getInstrumentation().targetContext, R.style.AppTheme_Gallery)
+                  val panel = LayoutInflater.from(MaterialAlertDialogBuilder(ctx).context).inflate(R.layout.dialog_gallery_menu, null)
+                  val ids = listOf(R.id.page_interval, R.id.screen_lightness, R.id.turn_page_interval, R.id.volume_page_interval)
+                  for ((id, max) in ids.zip(listOf(100f, 200f, 14f, 14f))) {
+                      val bar = panel.findViewById<Slider>(id)
+                      check(bar.valueFrom == 0f && bar.valueTo == max && bar.stepSize == 1f)
+                      check(bar.trackHeight == ctx.resources.getDimensionPixelSize(R.dimen.settings_track_height))
+                      check(!bar.contentDescription.isNullOrBlank())
+                  }
+                  val page = panel.findViewById<Slider>(R.id.page_interval)
+                  for (n in listOf(0f, 24f, 100f, 0f)) { page.value = n; check(page.value == n) }
+              }
+          }
+          KOTLIN
+          cat > "$RUNNER_TEMP/slider.init.gradle" <<'GROOVY'
+          gradle.beforeProject { p ->
+              if (p.path == ':app') {
+                  p.pluginManager.withPlugin('com.android.application') {
+                      p.android.testOptions.unitTests.includeAndroidResources = true
+                      p.android.sourceSets.getByName('test').java.srcDir(System.getenv('SLIDER_TEST_SRC'))
+                      p.dependencies.add('testImplementation', 'junit:junit:4.13.2')
+                      p.dependencies.add('testImplementation', 'org.robolectric:robolectric:4.16.1')
+                      p.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+                          maxParallelForks = 1
+                          maxHeapSize = '2g'
+                          systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+                          testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full' }
+                      }
+                  }
+              }
+          }
+          GROOVY
+          ./gradlew -I "$RUNNER_TEMP/slider.init.gradle" :app:testReleaseUnitTest --tests com.hippo.ehviewer.ui.SliderHostTest -PzhviewerUnsignedRelease=true --no-configuration-cache --no-daemon --no-parallel --max-workers=1 --build-cache
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('app/build/test-results/testReleaseUnitTest/TEST-com.hippo.ehviewer.ui.SliderHostTest.xml').getroot()
+          assert all(suite.get(k) == '0' for k in ('errors', 'failures', 'skipped'))
+          assert {case.get('name') for case in suite.findall('testcase')} == {'dragSaveReopen', 'readerControls'}
+          print('PASS: Robolectric API 35: SettingsSliderTest 0/24/100/0 drag/save/reopen and four reader sliders')
+          PY
+          git diff --exit-code -- app/src app/build.gradle.kts
 
       - name: Upload unsigned artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
