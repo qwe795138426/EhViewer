@@ -98,7 +98,12 @@ object SpiderQueen {
 object Settings { var downloadLocation:UniFile?=null }
 val caller=Thread.currentThread()
 suspend fun <T> withIOContext(block:suspend CoroutineScope.()->T) = withContext(Dispatchers.IO, block)
-class UniFile(val file:File) {
+// This fixture uses real local files. The resolver-backed branch is exercised by test-upstream-presence.py.
+abstract class TreeDocumentFile(file:File):UniFile(file) {
+    abstract val needsChildListing:Boolean
+    abstract fun findFirstFile(names:List<String>):UniFile?
+}
+open class UniFile(val file:File) {
     val uri get()=file
     fun openFileDescriptor(mode:String):Descriptor = error("API 34+ branch only")
     val isDirectory get()=file.isDirectory

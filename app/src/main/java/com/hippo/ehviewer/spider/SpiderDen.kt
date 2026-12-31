@@ -443,7 +443,13 @@ class SpiderDen(
             }
         }
 
-        fun findImageFile(dir: UniFile, index: Int): UniFile? = COMPAT_IMAGE_EXTENSIONS.firstNotNullOfOrNull { dir.findFile(perFilename(index, it)) }
+        fun findImageFile(dir: UniFile, index: Int): UniFile? {
+            if (dir is TreeDocumentFile && dir.needsChildListing) {
+                val prefix = perFilename(index, "")
+                return dir.findFirstFile(COMPAT_IMAGE_EXTENSIONS.map { prefix + it })
+            }
+            return COMPAT_IMAGE_EXTENSIONS.firstNotNullOfOrNull { dir.findFile(perFilename(index, it)) }
+        }
 
         /**
          * @param extension with dot

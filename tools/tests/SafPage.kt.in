@@ -1,0 +1,144 @@
+// Exercise the actual lookup and SpiderDen methods with a counting resolver, not Android IPC.
+package saf
+
+import java.util.Locale
+
+private const val EXTERNAL = "com.android.externalstorage.documents"
+private data class Uri(val authority: String, val id: String)
+private object DocumentsContract {
+    object Document { const val COLUMN_DOCUMENT_ID = "id"; const val COLUMN_DISPLAY_NAME = "name" }
+    const val EXTRA_ERROR = "error"; const val EXTRA_LOADING = "loading"
+    fun getDocumentId(uri: Uri) = uri.id
+    fun buildChildDocumentsUriUsingTree(uri: Uri, id: String) = uri.copy(id = "children:$id")
+    fun buildDocumentUriUsingTree(uri: Uri, id: String) = uri.copy(id = id)
+}
+private class Resolver(var rows: List<Pair<String, String>>, var fault: String = "") {
+    val contentResolver get() = this
+    var queries = 0; var visits = 0; var opens = 0; var closes = 0; var direct = 0
+    var readyAfter = Int.MAX_VALUE
+    fun query(uri: Uri, columns: Array<String>, selection: Any?, args: Any?, sort: Any?): Cursor? {
+        check(uri == Uri("opaque", "children:root") && columns.toList() == listOf("id", "name"))
+        queries++
+        if (queries > readyAfter) fault = ""
+        if (fault == "denied") throw SecurityException()
+        if (fault == "null") return null
+        opens++
+        return Cursor(this)
+    }
+}
+private class Cursor(val r: Resolver) : AutoCloseable {
+    private var i = -1
+    val extras get() = this
+    fun getBoolean(key: String) = key == r.fault
+    fun getString(key: String) = key.takeIf { it == r.fault }
+    fun moveToNext(): Boolean {
+        if (++i == 1 && r.fault == "partial") error("interrupted listing")
+        if (i >= r.rows.size) return false
+        r.visits++; return true
+    }
+    fun getString(column: Int) = if (column == 0) r.rows[i].first else r.rows[i].second
+    override fun close() { r.closes++ }
+}
+private object DocumentsContractApi21 { fun buildChildUri(uri: Uri, name: String) = uri.copy(id = name) }
+private object DocumentsContractApi19 {
+    fun exists(r: Resolver, child: Uri): Boolean { r.direct++; return r.rows.any { it.second == child.id } }
+}
+private open class UniFile(val uri: Uri) {
+    open fun findFile(displayName: String): UniFile? = null
+    companion object { fun fromFile(file: java.io.File): UniFile? = UniFile(Uri("cache", file.name)) }
+}
+private class TreeDocumentFile(parent: UniFile?, val mContext: Resolver, uri: Uri, name: String? = null) : UniFile(uri) {
+@TREE@
+}
+private object SpiderQueen { annotation class Mode; const val MODE_READ = 0; const val MODE_DOWNLOAD = 1 }
+private interface UniFileSource : AutoCloseable { val source: UniFile }
+private class Snapshot : AutoCloseable { val data = java.nio.file.Path.of("cached"); override fun close() { sCache.closed++ } }
+private object sCache { var hit = false; var closed = 0; fun openSnapshot(key: String) = if (hit) Snapshot() else null }
+private fun getImageKey(gid: Long, index: Int) = "$gid:$index"
+private class RealDen(val downloadDir: UniFile?, val mode: Int) {
+    val mGid = 1L
+@PRESENCE@
+    companion object {
+@EXTENSIONS@
+        val COMPAT_IMAGE_EXTENSIONS = SUPPORT_IMAGE_EXTENSIONS + ".jpeg"
+@SOURCE@
+    }
+}
+fun checkSafPages() {
+    val names = listOf(".jpg", ".png", ".gif", ".webp", ".jpeg").map { "00000008$it" }
+    var violations = 0
+    fun probe(label: String, entries: List<Pair<String,String>>, want: String?, fault: String = "", size: Int = 1000) {
+        val r = Resolver(entries + List(size - entries.size) { "id:$it" to "other:$it" }, fault)
+        val root = TreeDocumentFile(null, r, Uri("opaque", "root")); val den = RealDen(root, 0)
+        check(den.containsExistingImage(7, 0) == (want != null)) { label }
+        val got = den.getImageSource(7)?.use { it.source.uri.id }
+        check(got == want && r.opens == r.closes && r.direct == 0) { "$label: $got != $want" }
+        println("$label presence+source id=$got queries=${r.queries} rows=${r.visits} closed=${r.closes}")
+        if (fault.isEmpty()) {
+            if (r.queries != 2 || r.visits != 2 * size) violations++
+        } else {
+            check(r.queries == 2 * names.size) // Same bounded recovery budget as per-name lookup.
+        }
+    }
+    names.forEachIndexed { i, n -> probe(n, listOf("opaque-$i" to n), "opaque-$i") }
+    probe("missing", listOf("00000008.jpg" to "00000008.jpg.part", "trap" to "00000008.JPG"), null)
+    probe("reverse", names.reversed().map { "key$it" to it }, "key${names[0]}")
+    // For each candidate name: absent, unique, or ambiguous. A later duplicate must invalidate an early match.
+    repeat(243) { mask ->
+        var code = mask
+        val counts = names.map { (code % 3).also { code /= 3 } }
+        val entries = names.flatMapIndexed { i, name -> List(counts[i]) { "id-$i-$it" to name } }
+        val expected = counts.indexOf(1).takeIf { it >= 0 }?.let { "id-$it-0" }
+        for (order in listOf(entries, entries.reversed())) {
+            val resolver = Resolver(order)
+            val tree = TreeDocumentFile(null, resolver, Uri("opaque", "root"))
+            check(RealDen.findImageFile(tree, 7)?.uri?.id == expected)
+            check(resolver.opens == resolver.closes)
+        }
+    }
+    println("PASS 486 ordered selection and duplicate combinations")
+    val dup = listOf("a" to names[0], "b" to names[0], "c" to names[0])
+    probe("ambiguous", dup, null); probe("fallback", dup + ("png" to names[1]), "png")
+    for (fault in listOf("loading", "error", "partial", "null", "denied")) probe(fault, listOf("a" to names[0]), null, fault, 3)
+    for (i in 1..names.lastIndex) {
+        val transient = Resolver(listOf("ready" to names[i]), "loading").apply { readyAfter = i }
+        val tree = TreeDocumentFile(null, transient, Uri("opaque", "root"))
+        check(RealDen.findImageFile(tree, 7)?.uri?.id == "ready")
+        check(transient.queries == i + 1 && transient.opens == transient.closes)
+    }
+    println("PASS loading -> ready on probes 2 through 5")
+    val r = Resolver(listOf("opaque" to names.last())); val root = TreeDocumentFile(null, r, Uri("opaque", "root"))
+    sCache.hit = true
+    check(RealDen(root, 0).containsExistingImage(7, 0) && RealDen(root, 0).getImageSource(7)!!.use { it.source.uri.authority == "cache" })
+    check(r.queries == 0 && sCache.closed == 2)
+    check(RealDen(root, 1).getImageSource(7)!!.use { it.source.uri.id == "opaque" })
+    r.rows = emptyList(); check(!RealDen(root, 1).containsExistingImage(7, 1))
+    sCache.hit = false; r.rows = listOf("new-id" to names[3]); check(RealDen.findImageFile(root, 7)?.uri?.id == "new-id")
+    val direct = Resolver(listOf("file" to names[3])); val ext = TreeDocumentFile(null, direct, Uri(EXTERNAL,"root"))
+    check(RealDen.findImageFile(ext, 7)?.uri?.id == names[3] && direct.direct == 4 && direct.queries == 0)
+    val raw = object : UniFile(Uri("file","raw")) {
+        var probes = 0
+        override fun findFile(displayName: String): UniFile? { probes++; return takeIf { displayName == names[1] } }
+    }
+    check(RealDen.findImageFile(raw, 7) === raw && raw.probes == 2)
+    r.rows = listOf("strict-id" to names[0])
+    check(root.lookup(names[0])?.uri?.id == "strict-id" && root.lookup(names[1]) == null)
+    check(root.findFile(names[0])?.uri?.id == "strict-id")
+    r.rows = dup; check(runCatching { root.lookup(names[0]) }.isFailure && root.findFile(names[0]) == null)
+    for (fault in listOf("loading", "error", "partial", "null", "denied")) {
+        r.fault = fault; check(runCatching { root.lookup(names[0]) }.isFailure)
+    }
+    check(r.opens == r.closes)
+    // Stable 500-page directory, with all five extensions represented equally.
+    val batch = Resolver(List(500) { "doc-$it" to RealDen.perFilename(it, names[it % 5].substring(8)) }.reversed())
+    val den = RealDen(TreeDocumentFile(null, batch, Uri("opaque", "root")), 0)
+    repeat(50) { i ->
+        check(den.containsExistingImage(i, 0))
+        check(den.getImageSource(i)!!.use { it.source.uri.id == "doc-$i" })
+    }
+    println("50 pages x 500 entries: queries=${batch.queries} rows=${batch.visits} closed=${batch.closes}")
+    check(batch.queries == batch.closes)
+    if (batch.queries != 100 || batch.visits != 50000) violations++
+    println("PASS selection/order, ambiguous and incomplete listings, cursor closure, cache priority/download isolation, refresh, external/raw, strict publish lookup")
+    check(violations == 0) { "redundant full-directory queries: $violations cases" }
+}
