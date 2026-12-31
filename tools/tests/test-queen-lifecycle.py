@@ -24,6 +24,7 @@ def part(s, start, end):
 code = '''
 import androidx.collection.LongSparseArray
 import androidx.collection.set
+import androidx.lifecycle.Lifecycle
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlin.coroutines.CoroutineContext
@@ -62,6 +63,8 @@ class SpiderQueen private constructor(val galleryInfo:GalleryInfo,localStart:Boo
     fun readSpiderInfoFromInternet():SpiderInfo? {network++;return Source.remote}
     fun writeSpiderInfoToLocal(){writes++}
     fun readerStopped(){};fun updateMode(){};fun putStartPage(i:Int){}
+    var visible:Boolean?=null
+    fun setReaderVisible(value:Boolean){visible=value}
     fun prepareUpgrade(localStart:Boolean){opens++}
     fun getPageState(i:Int)=mPageStateArray[i];fun updatePageState(i:Int,s:Int){mPageStateArray[i]=s}
 ''' + part(queen,'    private var mReadReference','    fun notifyGet509(') + part(queen,'    val isReady\n','    @Synchronized\n    private fun updateMode') + part(queen,'    private fun setMode(', '    private suspend fun prepareUpgrade(') + part(queen,'    suspend fun awaitReady()', '    val size\n') + '''
@@ -82,7 +85,7 @@ object SimpleHandler {
 open class GalleryProvider2 {open fun start(){};open fun stop(){};open suspend fun awaitReady()=false}
 class EhGalleryProvider(val mGalleryInfo:GalleryInfo): GalleryProvider2(), SpiderQueen.OnSpiderListener {
     lateinit var mSpiderQueen:SpiderQueen
-''' + part(provider,'    private var localPage =','    override val startPage').replace('= obtainSpiderQueen(', '= SpiderQueen.obtainSpiderQueen(') + part(provider,'    override suspend fun awaitReady()', '    override val isReady:') + provider[provider.index('    private class ReleaseTask'):].replace('releaseSpiderQueen(it,', 'SpiderQueen.releaseSpiderQueen(it,') + '''
+''' + part(provider,'    internal fun setReaderVisible(', '    override val startPage').replace('= obtainSpiderQueen(', '= SpiderQueen.obtainSpiderQueen(') + part(provider,'    override suspend fun awaitReady()', '    override val isReady:') + provider[provider.index('    private class ReleaseTask'):].replace('releaseSpiderQueen(it,', 'SpiderQueen.releaseSpiderQueen(it,') + '''
 object R {object string {const val local_read_unavailable=1;const val error_reading_failed=2}}
 object Toast {
     const val LENGTH_LONG=1;const val LENGTH_SHORT=0
@@ -90,6 +93,8 @@ object Toast {
 }
 class Notice(val a:GalleryActivity,val id:Int){fun show(){a.tips.add(id)}}
 class GalleryActivity(val ui:CoroutineContext) {
+    class HostLifecycle { var currentState=Lifecycle.State.CREATED }
+    val lifecycle=HostLifecycle()
     val tips=mutableListOf<Int>();var isFinishing=false;var started=0;var stopped=0
     var mGalleryProvider:GalleryProvider2?=null
     val lifecycleScope=CoroutineScope(Job()+Dispatchers.Default)
@@ -108,6 +113,19 @@ fun main()=runBlocking {
         a.open(provider);return Triple(a,provider.mSpiderQueen,image)
     }
     withTimeout(8_000) {
+        // Rebinding must apply visibility immediately, before readiness or a later lifecycle callback.
+        val host=GalleryActivity(ui)
+        for (state in listOf(Lifecycle.State.CREATED, Lifecycle.State.STARTED, Lifecycle.State.CREATED, Lifecycle.State.RESUMED)) {
+            host.lifecycle.currentState=state
+            val retained=current()
+            host.open(EhGalleryProvider(info))
+            val attached=checkNotNull(current())
+            check(retained==null || retained===attached)
+            check(attached.visible==state.isAtLeast(Lifecycle.State.STARTED)) { "stale visibility on bind: $state" }
+            host.waitForStart();host.releaseGallery()
+        }
+        SimpleHandler.advance();check(current()==null)
+        println("PASS retained Queen visibility synchronized on bind before readiness (CREATED/STARTED/CREATED/RESUMED)")
         // The file vanished after verification. Close, but do not run the delayed release yet.
         val (bad,old,image)=open(true);bad.waitForStart()
         check(!old.isReady && old.network==0 && bad.started==0 && bad.isFinishing && bad.tips==listOf(1))
@@ -183,7 +201,8 @@ def dep(group, name, version):
 compiler = [dep('org.jetbrains.kotlin', 'kotlin-' + n, '2.3.21') for n in
             ('stdlib', 'compiler-embeddable', 'reflect', 'script-runtime', 'daemon-embeddable')]
 compiler += [dep('org.jetbrains.kotlinx','kotlinx-coroutines-core-jvm','1.10.2'),dep('org.jetbrains','annotations','23.0.0')]
-libs = ':'.join([compiler[0], compiler[-2], dep('androidx.collection','collection-jvm','1.7.0')])
+libs = ':'.join([compiler[0], compiler[-2], dep('androidx.collection','collection-jvm','1.7.0'),
+                 dep('androidx.lifecycle','lifecycle-common-jvm','2.11.0')])
 java = [str(Path(os.environ['JAVA_HOME']) / 'bin/java'), '-XX:ActiveProcessorCount=1', '-XX:+UseSerialGC', '-Xms16m', '-Xmx192m']
 with tempfile.TemporaryDirectory() as td:
     test = Path(td) / 'Test.kt'

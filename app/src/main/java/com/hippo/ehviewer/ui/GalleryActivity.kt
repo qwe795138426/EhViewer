@@ -322,6 +322,10 @@ class GalleryActivity :
 
     private fun startProvider(provider: GalleryProvider2) {
         provider.start()
+        // onNewIntent can reuse a Queen without another onStart or onStop.
+        if (provider is EhGalleryProvider) {
+            provider.setReaderVisible(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        }
         lifecycleScope.launchIO {
             val ready = provider.awaitReady()
             withUIContext {
