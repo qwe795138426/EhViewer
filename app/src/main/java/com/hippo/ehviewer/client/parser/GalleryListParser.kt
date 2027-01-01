@@ -29,6 +29,7 @@ import java.util.regex.Pattern
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.select.Selector
 
 object GalleryListParser {
     private val TAG = GalleryListParser::class.java.simpleName
@@ -42,6 +43,11 @@ object GalleryListParser {
     private val PATTERN_NEXT_PAGE = Pattern.compile("[?&]p=(\\d+)(?:&|#|$)")
     private val PATTERN_PREV = Pattern.compile("[?&]prev=(\\d+(?:-\\d+)?)(?:&|#|$)")
     private val PATTERN_NEXT = Pattern.compile("[?&]next=(\\d+(?:-\\d+)?)(?:&|#|$)")
+    // Compile fixed CSS once instead of parsing it for every gallery row.
+    private val TAGS = Selector.evaluatorOf(".gt, .gtl")
+    private val COMPACT_THUMB = Selector.evaluatorOf("div:nth-child(1)>img")
+    private val COMPACT_PAGES = Selector.evaluatorOf("div:nth-child(2)>div:nth-child(2)>div:nth-child(2)")
+    private val THUMBNAIL_PAGES = Selector.evaluatorOf("div:nth-child(2)>div:nth-child(2)")
     private val FAVORITE_SLOT_RGB = arrayOf(
         Triple("0", "0", "0"),
         Triple("240", "0", "0"),
@@ -121,7 +127,7 @@ object GalleryListParser {
         }
 
         // Tags
-        val gts = e.select(".gt, .gtl")
+        val gts = e.select(TAGS)
         if (gts.isNotEmpty()) {
             val tags = ArrayList<String>()
             for (gt in gts) {
@@ -143,7 +149,7 @@ object GalleryListParser {
         // Thumb and pages
         val glthumb = JsoupUtils.getElementByClass(e, "glthumb")
         if (glthumb != null) {
-            val img = glthumb.select("div:nth-child(1)>img").first()
+            val img = glthumb.selectFirst(COMPACT_THUMB)
             if (img != null) {
                 // Thumb size
                 val m = PATTERN_THUMB_SIZE.matcher(img.attr("style"))
@@ -165,7 +171,7 @@ object GalleryListParser {
                 }
             }
             // Pages
-            val div = glthumb.select("div:nth-child(2)>div:nth-child(2)>div:nth-child(2)").first()
+            val div = glthumb.selectFirst(COMPACT_PAGES)
             if (div != null) {
                 val matcher = PATTERN_PAGES.matcher(div.text())
                 if (matcher.find()) {
@@ -241,7 +247,7 @@ object GalleryListParser {
         // For thumbnail
         val gl5t = JsoupUtils.getElementByClass(e, "gl5t")
         if (gl5t != null) {
-            val div = gl5t.select("div:nth-child(2)>div:nth-child(2)").first()
+            val div = gl5t.selectFirst(THUMBNAIL_PAGES)
             if (div != null) {
                 val matcher = PATTERN_PAGES.matcher(div.text())
                 if (matcher.find()) {

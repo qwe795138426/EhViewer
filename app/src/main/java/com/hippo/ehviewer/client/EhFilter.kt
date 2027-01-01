@@ -159,34 +159,16 @@ object EhFilter {
         if (null == tag || null == filter) {
             return false
         }
-        val tagNamespace: String?
-        val tagName: String
-        val filterNamespace: String?
-        val filterName: String
-        var index = tag.indexOf(':')
-        if (index < 0) {
-            tagNamespace = null
-            tagName = tag
-        } else {
-            tagNamespace = tag.substring(0, index)
-            tagName = tag.substring(index + 1)
+        val tagColon = tag.indexOf(':')
+        val filterColon = filter.indexOf(':')
+        // A bare name matches any namespace. Only the first colon is a separator.
+        if (tagColon >= 0 && filterColon >= 0) {
+            return tag == filter
         }
-        index = filter.indexOf(':')
-        if (index < 0) {
-            filterNamespace = null
-            filterName = filter
-        } else {
-            filterNamespace = filter.substring(0, index)
-            filterName = filter.substring(index + 1)
-        }
-        return if (null != tagNamespace &&
-            null != filterNamespace &&
-            tagNamespace != filterNamespace
-        ) {
-            false
-        } else {
-            tagName == filterName
-        }
+        val tagStart = tagColon + 1
+        val filterStart = filterColon + 1
+        val length = tag.length - tagStart
+        return length == filter.length - filterStart && tag.regionMatches(tagStart, filter, filterStart, length)
     }
 
     @Synchronized
@@ -217,14 +199,7 @@ object EhFilter {
         if (null == tag || null == filter) {
             return false
         }
-        val tagNamespace: String
-        val index = tag.indexOf(':')
-        return if (index >= 0) {
-            tagNamespace = tag.substring(0, index)
-            tagNamespace == filter
-        } else {
-            false
-        }
+        return tag.indexOf(':') == filter.length && tag.startsWith(filter)
     }
 
     @Synchronized
