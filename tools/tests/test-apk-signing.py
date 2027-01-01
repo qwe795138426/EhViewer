@@ -26,8 +26,8 @@ with tempfile.TemporaryDirectory(prefix='zhviewer-script-test-') as tmp:
     shutil.copytree(repo / 'tools', test_tools)
     verifier = test_tools / 'verify-apk-properties.py'
     verifier_source = verifier.read_text()
-    assert verifier_source.count('180037') == 1 and verifier_source.count('1.8.14-zh.22') == 1
-    verifier.write_text(verifier_source.replace('180037', '180030').replace('1.8.14-zh.22', '1.8.14-zh.15'))
+    assert verifier_source.count('180041') == 1 and verifier_source.count('1.8.14-zh.26') == 1
+    verifier.write_text(verifier_source.replace('180041', '180030').replace('1.8.14-zh.26', '1.8.14-zh.15'))
     sign = test_tools / 'sign-cloud-local.sh'
     sign_source = sign.read_text()
     expected_certificate = '2b873225555401aa25e183503971ba0c6c09a0ae59b142580642e0fe421c4a25'
