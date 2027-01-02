@@ -150,6 +150,10 @@ abstract class StageActivity : EhActivity() {
 
     protected open fun onTransactScene() {}
 
+    // Advances even when a SINGLE_TOP scene receives new arguments without a transaction.
+    protected var sceneNavigationRevision: Long = 0L
+        private set
+
     val sceneCount: Int
         get() = mSceneTagList.size
 
@@ -178,6 +182,7 @@ abstract class StageActivity : EhActivity() {
         val tranHelper = announcer.tranHelper
         val fragmentManager = supportFragmentManager
         val launchMode = getSceneLaunchMode(clazz)
+        sceneNavigationRevision++
 
         // Check LAUNCH_MODE_SINGLE_TASK
         if (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
@@ -334,6 +339,7 @@ abstract class StageActivity : EhActivity() {
         val args = announcer.args
         val fragmentManager = supportFragmentManager
         val launchMode = getSceneLaunchMode(clazz)
+        sceneNavigationRevision++
         val forceNewScene = launchMode == SceneFragment.LAUNCH_MODE_STANDARD
         var createNewScene = true
         var findScene = false
@@ -437,6 +443,7 @@ abstract class StageActivity : EhActivity() {
             Log.e(TAG, "finishScene: Can't find the tag in tag list: $tag")
             return
         }
+        sceneNavigationRevision++
         if (mSceneTagList.size == 1) {
             // It is the last fragment, finish Activity now
             Log.i(TAG, "finishScene: It is the last scene, finish activity now")
@@ -494,6 +501,7 @@ abstract class StageActivity : EhActivity() {
         val tag = mSceneTagList[index]
         val fragmentManager = supportFragmentManager
         val fragment = fragmentManager.findFragmentByTag(tag) ?: return
+        sceneNavigationRevision++
         fragmentManager.beginTransaction().detach(fragment).commitAllowingStateLoss()
         fragmentManager.beginTransaction().attach(fragment).commitAllowingStateLoss()
     }

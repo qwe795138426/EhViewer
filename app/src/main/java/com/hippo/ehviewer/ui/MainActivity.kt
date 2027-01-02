@@ -27,6 +27,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
@@ -148,16 +149,28 @@ class MainActivity :
 
     internal fun takeDestination(): Bundle? = pendingDestination.also { pendingDestination = null }
 
-    private fun openDestination(announcer: Announcer) {
+    private data class RecentViewIntent(
+        val url: String,
+        val time: Long,
+        val revision: Long,
+        val pending: Bundle?,
+    )
+    private var recentViewIntent: RecentViewIntent? = null
+
+    // Only deduplicate a queued destination with exact identity or a direct detail page.
+    private fun openDestination(announcer: Announcer): Boolean {
+        recentViewIntent = null
         val top = topSceneClass
         if (top != null && SolidScene::class.java.isAssignableFrom(top)) {
             pendingDestination = Bundle().apply {
                 putString(SolidScene.KEY_TARGET_SCENE, announcer.clazz.name)
                 putBundle(SolidScene.KEY_TARGET_ARGS, announcer.args)
             }
-        } else {
-            startScene(processAnnouncer(announcer))
+            return true
         }
+        val target = processAnnouncer(announcer)
+        startScene(target)
+        return target === announcer && target.clazz == GalleryDetailScene::class.java && pendingDestination == null
     }
 
     private fun handleIntent(intent: Intent?): Boolean {
@@ -166,10 +179,20 @@ class MainActivity :
         }
         val action = intent.action
         if (Intent.ACTION_VIEW == action) {
-            val uri = intent.data ?: return false
-            val announcer = EhUrlOpener.parseUrl(uri.toString())
+            val url = intent.dataString ?: return false
+            val now = SystemClock.elapsedRealtime()
+            val recent = recentViewIntent
+            if (recent != null && recent.url == url &&
+                now - recent.time in 0L until VIEW_INTENT_DEDUP_WINDOW_MS &&
+                recent.revision == sceneNavigationRevision &&
+                recent.pending === pendingDestination && sceneCount > 0
+            ) return true
+            recentViewIntent = null
+            val announcer = EhUrlOpener.parseUrl(url)
             if (announcer != null) {
-                openDestination(announcer)
+                if (openDestination(announcer)) {
+                    recentViewIntent = RecentViewIntent(url, now, sceneNavigationRevision, pendingDestination)
+                }
                 return true
             }
         } else if (Intent.ACTION_SEND == action) {
@@ -242,6 +265,7 @@ class MainActivity :
             else -> return null
         }
         val target = Announcer(clazz).setArgs(args)
+        recentViewIntent = null
         if (sceneCount > 0 && isSolid) {
             openDestination(target)
             return null
@@ -685,6 +709,7 @@ class MainActivity :
     companion object {
         private const val KEY_DESTINATION = "pending_destination"
         private const val KEY_NAV_CHECKED_ITEM = "nav_checked_item"
+        private const val VIEW_INTENT_DEDUP_WINDOW_MS = 1_000L
 
         init {
             registerLaunchMode(SecurityScene::class.java, SceneFragment.LAUNCH_MODE_SINGLE_TASK)
