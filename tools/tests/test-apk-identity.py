@@ -20,14 +20,14 @@ with tempfile.TemporaryDirectory(prefix='zhviewer-apk-identity-') as directory:
         path.write_text(content)
         path.chmod(0o755)
     env = os.environ.copy()
-    env.update(SYNTH_DIAGNOSTIC='DOES NOT VERIFY\\nERROR: Missing META-INF/MANIFEST.MF\\n', SYNTH_EXIT='1', SYNTH_VERSION_CODE='180041', SYNTH_VERSION_NAME='1.8.14-zh.26')
+    env.update(SYNTH_DIAGNOSTIC='DOES NOT VERIFY\\nERROR: Missing META-INF/MANIFEST.MF\\n', SYNTH_EXIT='1', SYNTH_VERSION_CODE='180043', SYNTH_VERSION_NAME='1.8.14-zh.28')
     def run(**changes):
         return subprocess.run(['python3', str(root/'tools/verify-apk-properties.py'), str(apk), 'arm64-v8a', str(tools)], env=env | changes, text=True, capture_output=True, timeout=10)
     assert run().returncode == 0
-    assert run(SYNTH_VERSION_CODE='180040', SYNTH_VERSION_NAME='1.8.14-zh.25').returncode != 0
-    assert run(SYNTH_VERSION_CODE='180040').returncode != 0
-    assert run(SYNTH_VERSION_NAME='1.8.14-zh.25').returncode != 0
+    assert run(SYNTH_VERSION_CODE='180041', SYNTH_VERSION_NAME='1.8.14-zh.26').returncode != 0
+    assert run(SYNTH_VERSION_CODE='180041').returncode != 0
+    assert run(SYNTH_VERSION_NAME='1.8.14-zh.26').returncode != 0
     assert run(SYNTH_DIAGNOSTIC='java: command not found\\n', SYNTH_EXIT='127').returncode != 0
     assert run(SYNTH_DIAGNOSTIC='DOES NOT VERIFY\\nERROR: Missing META-INF/MANIFEST.MF\\nERROR: extra failure\\n').returncode != 0
     assert run(SYNTH_EXIT='0').returncode != 0
-    print('PASS: zh.26 identity accepted; zh.25, tool failure, mixed errors and signed result rejected (synthetic tools)')
+    print('PASS: zh.28 identity accepted; zh.26, tool failure, mixed errors and signed result rejected (synthetic tools)')
